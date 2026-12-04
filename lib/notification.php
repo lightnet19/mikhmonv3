@@ -1,6 +1,9 @@
 <?php
 // Notification dispatcher and event manager for Mikhmon
-include_once __DIR__ . '/../include/notif_config.php';
+// Created when notification settings are saved; absent on a fresh install
+if (file_exists(__DIR__ . '/../include/notif_config.php')) {
+    include_once __DIR__ . '/../include/notif_config.php';
+}
 include_once __DIR__ . '/telegram_notif.php';
 include_once __DIR__ . '/wa_notif.php';
 
@@ -11,32 +14,48 @@ function write_notif_log(string $event, string $message): void {
     file_put_contents($log_file, $log_entry, FILE_APPEND);
 }
 
+/**
+ * Read-modify-write a small JSON state file under an exclusive lock, so the NOC
+ * dashboard and the cron job (tools/noc-check.php) cannot lose each other's updates.
+ * $fn receives the decoded array by reference and returns the function result.
+ */
+function notif_json_update(string $file, callable $fn) {
+    if (!is_dir(dirname($file))) {
+        mkdir(dirname($file), 0755, true);
+    }
+    $fp = fopen($file, 'c+');
+    if (!$fp) {
+        $data = [];
+        return $fn($data);
+    }
+    flock($fp, LOCK_EX);
+    $raw = stream_get_contents($fp);
+    $data = json_decode((string)$raw, true) ?: [];
+    $result = $fn($data);
+    ftruncate($fp, 0);
+    rewind($fp);
+    fwrite($fp, json_encode($data));
+    fflush($fp);
+    flock($fp, LOCK_UN);
+    fclose($fp);
+    return $result;
+}
+
 function check_and_set_cooldown(string $key, int $cooldown_seconds = 300): bool {
-    $cooldown_file = __DIR__ . '/../logs/notif_cooldown.json';
-    $data = [];
-    if (file_exists($cooldown_file)) {
-        $data = json_decode(file_get_contents($cooldown_file), true) ?: [];
-    }
-    
-    $now = time();
-    // Clean up expired entries
-    foreach ($data as $k => $ts) {
-        if ($now > $ts) {
-            unset($data[$k]);
+    return notif_json_update(__DIR__ . '/../logs/notif_cooldown.json', function (&$data) use ($key, $cooldown_seconds) {
+        $now = time();
+        // Clean up expired entries
+        foreach ($data as $k => $ts) {
+            if ($now > $ts) {
+                unset($data[$k]);
+            }
         }
-    }
-    
-    if (isset($data[$key]) && $now < $data[$key]) {
-        return false; // Cooldown is active
-    }
-    
-    $data[$key] = $now + $cooldown_seconds;
-    
-    if (!is_dir(dirname($cooldown_file))) {
-        mkdir(dirname($cooldown_file), 0777, true);
-    }
-    file_put_contents($cooldown_file, json_encode($data));
-    return true;
+        if (isset($data[$key]) && $now < $data[$key]) {
+            return false; // Cooldown is active
+        }
+        $data[$key] = $now + $cooldown_seconds;
+        return true;
+    });
 }
 
 function notify_all(string $event, string $message, string $cooldown_key = '', int $cooldown_seconds = 300): void {
@@ -68,25 +87,16 @@ function notify_all(string $event, string $message, string $cooldown_key = '', i
 }
 
 function check_and_update_router_state(string $routerName, bool $online): ?string {
-    $state_file = __DIR__ . '/../logs/router_states.json';
-    $states = [];
-    if (file_exists($state_file)) {
-        $states = json_decode(file_get_contents($state_file), true) ?: [];
-    }
-    
-    $old_state = $states[$routerName] ?? null;
-    $states[$routerName] = $online ? 'online' : 'offline';
-    
-    if (!is_dir(dirname($state_file))) {
-        mkdir(dirname($state_file), 0777, true);
-    }
-    file_put_contents($state_file, json_encode($states));
-    
+    $old_state = notif_json_update(__DIR__ . '/../logs/router_states.json', function (&$states) use ($routerName, $online) {
+        $old = $states[$routerName] ?? null;
+        $states[$routerName] = $online ? 'online' : 'offline';
+        return $old;
+    });
+
     if ($old_state === null) {
         // First run, just save state without triggering transition alerts
         return null;
     }
-    
     if ($old_state === 'offline' && $online) {
         return 'up';
     }

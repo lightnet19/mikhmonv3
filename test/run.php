@@ -268,6 +268,19 @@ if (!extension_loaded('curl')) {
     flock($lock, LOCK_UN);
     fclose($lock);
 
+    // 20 parallel writers (dashboard + cron at the same time) must not lose updates
+    @unlink("$app/logs/router_states.json");
+    $procs = array();
+    for ($i = 0; $i < 20; $i++) {
+        $code = '$_SERVER["REQUEST_URI"]=""; require "' . $app . '/lib/notification.php"; check_and_update_router_state("par' . $i . '", true);';
+        $procs[] = proc_open('exec ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code), array(), $pp);
+    }
+    foreach ($procs as $pr) {
+        proc_close($pr);
+    }
+    $states = json_decode((string)@file_get_contents("$app/logs/router_states.json"), true);
+    check('20 parallel state updates, none lost (file lock)', is_array($states) && count($states) === 20, 'count=' . (is_array($states) ? count($states) : 0));
+
     proc_terminate($mock);
     proc_close($mock);
     exec('rm -rf ' . escapeshellarg($app));
