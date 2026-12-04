@@ -4,6 +4,12 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 
 Format berdasarkan [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased] — Router offline: halaman tidak lagi menggantung
+
+### Changed
+- Koneksi API: maksimal 2 percobaan dengan jeda 1 detik dan tanpa jeda setelah percobaan terakhir (sebelumnya 5 percobaan dengan jeda 3 detik → ±15–30 detik per halaman saat router mati).
+- Setelah gagal terhubung, request berikutnya dari sesi browser yang sama langsung gagal selama 15 detik (dashboard + AJAX tidak menunggu berulang-ulang). Tombol **Connect** selalu mencoba ulang; cron NOC tidak memakai cache ini.
+
 ## [Unreleased] — NOC monitoring via cron
 
 ### Added
