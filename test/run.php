@@ -196,11 +196,11 @@ if (!extension_loaded('curl')) {
 echo "\nConnect timing when a router is down\n";
 $code = '$_SERVER["REQUEST_URI"]=""; require ' . var_export(__DIR__ . '/../lib/routeros_api.class.php', true) . ';'
     . '$t=microtime(true); $A=new RouterosAPI(); $A->port=1; $A->connect("127.0.0.1","a","b"); $one=microtime(true)-$t;'
-    . 'session_id("t".getmypid()); @session_start(); $_SESSION=array();'
+    . '@session_id("t".getmypid()); @session_start(); $_SESSION=array();'
     . '$A=new RouterosAPI(); $A->connect("127.0.0.1:1","a","b");'
     . '$t=microtime(true); $A=new RouterosAPI(); $r=$A->connect("127.0.0.1:1","a","b"); $two=microtime(true)-$t;'
     . 'echo json_encode(array("one"=>$one,"cached"=>$two,"r"=>$r,"flag"=>isset($_SESSION["ros_offline"])));';
-$j = json_decode((string)shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code) . ' 2>/dev/null'), true);
+$j = json_decode((string)shell_exec(escapeshellarg(PHP_BINARY) . ' -d display_errors=0 -r ' . escapeshellarg($code) . ' 2>/dev/null'), true);
 check('refused connection gives up in < 3 s (was 15 s)', isset($j['one']) && $j['one'] < 3, json_encode($j));
 check('CLI does not use the offline cache (cron always checks)', isset($j['flag']) && $j['flag'] === false);
 check('NOC check disables the offline cache (no false alerts from the dashboard)', strpos((string)file_get_contents(__DIR__ . '/../lib/noc.php'), '$API->offlineCacheSeconds = 0;') !== false);
