@@ -532,8 +532,14 @@ elseif ($ppp == "edit-profile") {
 </div>
 </div>
 </div>
-<script src="https://code.highcharts.com/8.2.0/highcharts.js"></script>
+<?php
+// Skip Highcharts when the resume report loads it itself, and for AJAX loads of action URLs
+// (loadpage() injects the whole page into #temp: a second copy throws Highcharts error #16)
+$isAjax = strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest';
+if ($report != "resume-report" && !$isAjax) { ?>
+<script src="./js/highcharts/highcharts.js"></script>
 <script src="./js/highcharts/themes/hc.<?= $theme; ?>.js"></script>
+<?php } ?>
 <script src="./js/mikhmon-ui.<?= $theme; ?>.min.js"></script>
 <script src="./js/mikhmon.js?t=<?= str_replace(" ","_",date("Y-m-d H:i:s")); ?>"></script>
 

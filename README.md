@@ -97,7 +97,9 @@ Alert dikirim sekali per perubahan status; alert CPU/memori dibatasi sekali per 
 ```bash
 php test/run.php
 ```
-Tidak butuh dependensi tambahan (cukup ekstensi `curl`). Tes menjalankan mock RouterOS REST lokal (`test/mock_routeros_rest.php`).
+Tidak butuh dependensi tambahan (cukup ekstensi `curl`). Tes menjalankan mock RouterOS lokal untuk **REST**
+(`test/mock_routeros_rest.php`) dan **API binary port 8728** (`test/mock_routeros_binary.php`).
+GitHub Actions (`.github/workflows/ci.yml`) menjalankan lint + tes ini di PHP 7.4, 8.1, dan 8.3 setiap push/PR.
 
 #### Download update.zip
 [update.zip](https://raw.githubusercontent.com/laksa19/laksa19.github.io/master/download/update.zip){:target="_blank"}

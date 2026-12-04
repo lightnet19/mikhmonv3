@@ -4,6 +4,19 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 
 Format berdasarkan [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased] — Persiapan produksi: regresi hotspot, API binary, CI
+
+### Fixed
+- **API binary: nilai yang mengandung `=` terpotong** saat dibaca (komentar, password, skrip). Akibatnya di mode binary tag jatuh tempo PPP tidak terbaca dan bisa hilang saat user diedit; password/komentar hotspot dengan `=` juga terpotong. Bug bawaan kelas API upstream.
+- Pengalihan isolir: setelah *Hapus aturan*, pemasangan ulang ditolak karena web proxy yang dinyalakan Mikhmon dianggap milik pihak lain. Mikhmon kini mencatat proxy yang ia nyalakan dan mematikannya kembali saat aturan dihapus.
+- Grafik dashboard & resume report memakai Highcharts lokal (`js/highcharts/`), tidak lagi dari CDN — grafik tampil di server tanpa internet; Highcharts tidak lagi dimuat dua kali di resume report.
+- Pengecekan versi: membaca `verson.txt` fork ini, parsing versi tangguh (tidak error), data remote ditampilkan sebagai teks; versi yang tampil diambil dari `verson.txt`.
+
+### Tests
+- Mock RouterOS **API binary** (`test/mock_routeros_binary.php`) dan 12 pemeriksaan baru untuk klien binary; mock meniru perbandingan durasi dan field bawaan RouterOS. Total 129.
+- Regresi browser (generate & cetak voucher, quick print, laporan penjualan/harian/resume/cetak, user log, ekspor, PPP, halaman bayar, XSS) lulus di mode REST dan binary.
+- CI GitHub Actions: lint + `php test/run.php` di PHP 7.4/8.1/8.3, `node --check` WA gateway.
+
 ## [Unreleased] — Modul PPP / PPPoE + isolir otomatis
 
 ### Added

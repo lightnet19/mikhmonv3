@@ -167,7 +167,7 @@ if (!isset($_SESSION["mikhmon"])) {
         </tr>
         
       </table>
-      <div id="loadV">v<?= $_SESSION['v']; ?> </div>
+      <div id="loadV">v<?= h($_SESSION['v'] ?? ''); ?> </div>
       <div><b id="newVer" class="text-green"></b></div>
     </div>
     </div>
@@ -192,26 +192,18 @@ $(document).ready(function() {
     // do nothing
   } else {
     var rand = Math.floor((Math.random() * 999999999) + 1) * 128;
-    $.getJSON("https://raw.githubusercontent.com/laksa19/mikhmonv3/master/verson.txt?t=" + rand, function(data) {
-      var getNewVer = data.version.split("-")[1];
-      var newVerInt = parseInt(getNewVer.replace(/\./g, ""));
-      var loadVText = document.getElementById("loadV").innerHTML;
-      var currentVerText = loadVText.split(" ")[0].split("-")[1] || loadVText.replace("v", "").trim();
-      var currentVerInt = parseInt(currentVerText.replace(/\./g, ""));
-      var diffVer = newVerInt - currentVerInt;
-      
-      var getNewD = data.updated.split(" ")[0];
-      var newD = parseInt(getNewD.split("-")[2] + getNewD.split("-")[0] + getNewD.split("-")[1]);
-      
-      var currentDText = loadVText.split(" ")[1];
-      var currentD = 0;
-      if (currentDText) {
-        currentD = parseInt(currentDText.split("-")[2] + currentDText.split("-")[0] + currentDText.split("-")[1]);
-      }
-      var diffDate = newD - currentD;
-      
-      if (diffVer > 0 || diffDate > 0) {
-        $("#newVer").html("New Version " + data.version + " " + data.updated + '<br><span><i class="text-white fa fa-info-circle"></i> <a class="text-blue" href="./admin.php?id=about">Check Update</a></span>');
+    // Update check against this fork's verson.txt; remote text is inserted as text, never as HTML
+    $.getJSON("https://raw.githubusercontent.com/lightnet19/mikhmonv3/master/verson.txt?t=" + rand, function(data) {
+      var num = function(v) {
+        var m = String(v || "").match(/(\d+)\.(\d+)/);
+        return m ? parseInt(m[1], 10) * 1000 + parseInt(m[2], 10) : 0;
+      };
+      var current = num(document.getElementById("loadV").textContent);
+      if (data && num(data.version) > current) {
+        $("#newVer").empty()
+          .append(document.createTextNode("New Version " + String(data.version) + " " + String(data.updated || "")))
+          .append("<br>")
+          .append('<span><i class="text-white fa fa-info-circle"></i> <a class="text-blue" href="./admin.php?id=about">Check Update</a></span>');
       }
     });
   }
