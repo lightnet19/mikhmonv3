@@ -41,3 +41,6 @@ desktop.ini
 
 # PHP temporary / cache files
 *.cache
+
+# Backup config sebelum upgrade (lihat README)
+include/*.bak

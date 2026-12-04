@@ -30,12 +30,20 @@
 > lama dari versi sebelumnya otomatis dikonversi saat login berhasil pertama kali.
 >
 > **⚠️ Upgrade dari versi ≤ v3.23 via `git pull`:** `include/config.php` tidak lagi dilacak Git.
-> **Backup dulu** sebelum pull: `cp include/config.php ~/config.php.bak`. Jika pull menolak
-> karena file berubah, jalankan `git rm --cached include/config.php` lalu pull ulang, dan
-> kembalikan backup bila file terhapus.
+> `git pull` biasa akan **menolak** (jika router sudah pernah ditambahkan) atau **menghapus** file itu.
+> Jalankan urutan ini sekali saja, dari folder Mikhmon:
+> ```bash
+> cp include/config.php include/config.php.bak
+> git rm --cached include/config.php
+> git pull
+> ```
+> `config.php` tetap di tempat dan password admin lama tetap berlaku (otomatis dikonversi ke hash
+> saat login pertama). Hapus `include/config.php.bak` setelah login berhasil.
 >
 > **4. Web server** — pastikan `wa-gateway/`, `logs/`, `tools/`, `test/`, dan file berawalan titik
-> tidak bisa diakses dari browser. Apache: `.htaccess` sudah disertakan (butuh `AllowOverride All`).
+> tidak bisa diakses dari browser. Apache: `.htaccess` sudah disertakan; berfungsi dengan `AllowOverride All` atau `FileInfo`
+> (default XAMPP/Laragon/cPanel). Dengan `AllowOverride None` (default Debian/Ubuntu) file ini diabaikan,
+> jadi blokir path tersebut di konfigurasi Apache utama.
 > Nginx: lihat blok `deny` di `nginx.conf`. Paling aman: jalankan `wa-gateway` di luar document root.
 >
 > **5. `include/notif_config.php`** — Dibuat otomatis saat Anda pertama kali menyimpan

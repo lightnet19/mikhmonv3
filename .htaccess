@@ -1,21 +1,16 @@
 # MIKHMON — block access to sensitive files (Apache).
-# Requires AllowOverride All (default on XAMPP/Laragon). Without it this file is ignored:
-# block the same paths in the main Apache config instead.
+#
+# Uses only mod_alias (RedirectMatch, enabled by default on Apache) so it works
+# without mod_rewrite and with "AllowOverride FileInfo" or "AllowOverride All".
+# With "AllowOverride None" this file is ignored: block the same paths in the
+# main Apache config instead (see README).
 
-# Dotfiles and dot-directories (.git, .env, .key.php, ...)
-<IfModule mod_rewrite.c>
-    RewriteEngine On
-    RewriteRule (^|/)\. - [F,L]
+<IfModule mod_alias.c>
+    # Dotfiles and dot-directories (.git, .env, include/.key.php, ...)
+    RedirectMatch 404 "(^|/)\.(?!well-known/)"
+    # WhatsApp gateway (session keys in wa-gateway/auth), logs, CLI tools, tests
+    RedirectMatch 404 "(^|/)(wa-gateway|logs|tools|test)(/|$)"
+    # Templates, logs, backups, manifests
+    RedirectMatch 404 "(?i)\.(example|log|lock|bak|sql|sh)$"
+    RedirectMatch 404 "(?i)(^|/)(package(-lock)?\.json|composer\.(json|lock)|docker-compose\.yml|nginx\.conf)$"
 </IfModule>
-
-# Templates, logs, package manifests, local data
-<FilesMatch "(\.(example|log|lock|bak|sql|sh)|^package(-lock)?\.json|^composer\.(json|lock)|^docker-compose\.yml|^nginx\.conf)$">
-    <IfModule mod_authz_core.c>
-        Require all denied
-    </IfModule>
-    <IfModule !mod_authz_core.c>
-        Order allow,deny
-        Deny from all
-    </IfModule>
-</FilesMatch>
-
