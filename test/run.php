@@ -119,7 +119,7 @@ if (!extension_loaded('curl')) {
     )));
     @unlink($state . '.requests.log');
     $port = 18000 + mt_rand(0, 999);
-    $cmd = escapeshellarg(PHP_BINARY) . ' -S 127.0.0.1:' . $port . ' ' . escapeshellarg(__DIR__ . '/mock_routeros_rest.php');
+    $cmd = 'exec ' . escapeshellarg(PHP_BINARY) . ' -S 127.0.0.1:' . $port . ' ' . escapeshellarg(__DIR__ . '/mock_routeros_rest.php');
     $proc = proc_open($cmd, array(array('pipe', 'r'), array('file', '/dev/null', 'w'), array('file', '/dev/null', 'w')), $pipes, null, array('MOCK_STATE' => $state) + getenv());
     for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) {
         usleep(100000);
@@ -190,6 +190,87 @@ if (!extension_loaded('curl')) {
     proc_close($proc);
     @unlink($state);
     @unlink($state . '.requests.log');
+}
+
+// ---------------------------------------------------------------- NOC cron
+echo "\nNOC cron (tools/noc-check.php)\n";
+if (!extension_loaded('curl')) {
+    echo "  skip (curl extension missing)\n";
+} else {
+    $root = realpath(__DIR__ . '/..');
+    $app = sys_get_temp_dir() . '/mikhmon_noc_' . getmypid();
+    foreach (array('lib', 'tools', 'include', 'logs', 'test') as $d) {
+        @mkdir("$app/$d", 0777, true);
+    }
+    foreach (glob("$root/lib/*.php") as $f) {
+        copy($f, "$app/lib/" . basename($f));
+    }
+    copy("$root/tools/noc-check.php", "$app/tools/noc-check.php");
+    copy("$root/test/mock_routeros_rest.php", "$app/test/mock_routeros_rest.php");
+    $key = base64_encode(random_bytes(32));
+    file_put_contents("$app/include/.key.php", "<?php \$encryption_key = '$key';\n");
+    $encPass = trim(shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('$_SERVER["REQUEST_URI"]=""; require "' . $app . '/lib/security.php"; echo encrypt("secret");')));
+    $mport = 19000 + mt_rand(0, 999);
+    file_put_contents("$app/include/config.php", "<?php\n"
+        . "\$data['mikhmon'] = array ('1'=>'mikhmon<|<admin','mikhmon>|>');\n"
+        . "\$data['r-up'] = array ('1'=>'r-up!127.0.0.1','r-up@|@admin','r-up#|#$encPass','r-up%x','r-up^x','r-up&Rp','r-up*10','r-up(1','r-up)','r-up=10','r-up@!@enable','r-up~rest','r-up{" . $mport . "','r-up}0');\n"
+        . "\$data['r-down'] = array ('1'=>'r-down!127.0.0.1:1','r-down@|@admin','r-down#|#$encPass','r-down%x','r-down^x','r-down&Rp','r-down*10','r-down(1','r-down)','r-down=10','r-down@!@enable');\n");
+    file_put_contents("$app/include/notif_config.php", "<?php \$notif_config = array('telegram_enabled'=>false,'wa_enabled'=>false,'cpu_threshold'=>50.0,'memory_threshold'=>99.0,'router_thresholds'=>array());\n");
+    $mstate = "$app/mock.json";
+    file_put_contents($mstate, json_encode(array(
+        'system/resource' => array('cpu-load' => '90', 'free-memory' => '100', 'total-memory' => '1000', 'uptime' => '1d', 'version' => '7.15'),
+        'system/identity' => array('name' => 'R1'),
+        'ip/hotspot/active' => array(array('.id' => '*1', 'user' => 'a')),
+    )));
+    $startMock = function () use ($app, $mport, $mstate) {
+        $p = proc_open('exec ' . escapeshellarg(PHP_BINARY) . ' -S 127.0.0.1:' . $mport . ' ' . escapeshellarg("$app/test/mock_routeros_rest.php"),
+            array(array('pipe', 'r'), array('file', '/dev/null', 'w'), array('file', '/dev/null', 'w')), $pp, null, array('MOCK_STATE' => $mstate) + getenv());
+        for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $mport); $i++) {
+            usleep(100000);
+        }
+        return $p;
+    };
+    $runNoc = function ($args = '') use ($app) {
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg("$app/tools/noc-check.php") . ' --timeout=1 ' . $args . ' 2>&1', $o, $code);
+        return array($code, implode("\n", $o));
+    };
+    $notifLog = function () use ($app) {
+        return (string)@file_get_contents("$app/logs/notif.log");
+    };
+
+    $mock = $startMock();
+    list($code, $out) = $runNoc('--verbose');
+    $states = json_decode((string)@file_get_contents("$app/logs/router_states.json"), true);
+    check('run 1: exit 1 (one router offline)', $code === 1, "code=$code $out");
+    check('run 1: states saved (r-up online, r-down offline)', ($states['r-up'] ?? '') === 'online' && ($states['r-down'] ?? '') === 'offline', json_encode($states));
+    check('run 1: verbose output', strpos($out, 'r-up') !== false && strpos($out, 'ONLINE  cpu=90% mem=90% active=1') !== false, $out);
+    check('run 1: HIGH_CPU alert logged', strpos($notifLog(), '[HIGH_CPU]') !== false && strpos($notifLog(), 'r-up') !== false);
+    check('run 1: no down/up alert on first run', strpos($notifLog(), 'ROUTER_') === false);
+    list($code) = $runNoc();
+    check('run 2: HIGH_CPU not repeated within cooldown', substr_count($notifLog(), '[HIGH_CPU]') === 1);
+
+    proc_terminate($mock);
+    proc_close($mock);
+    usleep(300000);
+    list($code) = $runNoc();
+    check('router goes down -> ROUTER_OFFLINE alert', strpos($notifLog(), '[ROUTER_OFFLINE]') !== false && strpos($notifLog(), 'r-up') !== false);
+    $mock = $startMock();
+    list($code) = $runNoc('--session=r-up');
+    check('router comes back -> ROUTER_ONLINE alert', strpos($notifLog(), '[ROUTER_ONLINE]') !== false);
+    check('--session checks one router (exit 0)', $code === 0, "code=$code");
+    list($code, $out) = $runNoc('--session=nope');
+    check('--session unknown -> exit 2', $code === 2);
+
+    $lock = fopen("$app/logs/noc-check.lock", 'c');
+    flock($lock, LOCK_EX);
+    list($code, $out) = $runNoc();
+    check('second run while one is running -> exit 2 (lock)', $code === 2, $out);
+    flock($lock, LOCK_UN);
+    fclose($lock);
+
+    proc_terminate($mock);
+    proc_close($mock);
+    exec('rm -rf ' . escapeshellarg($app));
 }
 
 echo "\n$pass passed, $fail failed\n";

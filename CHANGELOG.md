@@ -4,6 +4,15 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 
 Format berdasarkan [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased] — NOC monitoring via cron
+
+### Added
+- `tools/noc-check.php`: cek semua router dari cron dan kirim alert NOC (router mati/hidup, CPU/memori tinggi) tanpa perlu membuka halaman NOC. Satu run pada satu waktu (lock), exit code 0/1/2 untuk dipakai sistem monitoring lain.
+- `lib/noc.php`: logika pemeriksaan router dipakai bersama oleh dashboard NOC dan cron (status dan cooldown alert yang sama, tidak ada alert ganda).
+
+### Tests
+- 11 pemeriksaan baru untuk cron NOC (transisi offline/online, cooldown, lock, `--session`); total 63.
+
 ## [Unreleased] — Security hardening
 
 ### Security
