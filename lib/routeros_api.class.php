@@ -22,11 +22,24 @@ class RouterosAPI {
     public $port = 8728;
     public $ssl = false;
     public $timeout = 3;
-    public $attempts = 5;
-    public $delay = 3;
+    // Was 5 attempts with a 3 s pause after each failure (~15-30 s per page when a router is down)
+    public $attempts = 2;
+    public $delay = 1;
+    // After a failed connect, later requests of the same browser session fail fast for this
+    // many seconds instead of waiting for the timeout again (0 = disabled).
+    public $offlineCacheSeconds = 15;
 
     public function connect($ip, $login, $password) {
         global $api_mode, $rest_port, $rest_ssl;
+
+        $mode = (isset($api_mode) && $api_mode === 'rest') ? 'rest' : 'binary';
+        $cacheKey = md5($mode . '|' . $ip . '|' . ($mode === 'rest' ? (int)$rest_port : (int)$this->port) . '|' . $login);
+        $useCache = $this->offlineCacheSeconds > 0 && PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_ACTIVE;
+        if ($useCache && isset($_SESSION['ros_offline'][$cacheKey])
+            && time() - (int)$_SESSION['ros_offline'][$cacheKey] < $this->offlineCacheSeconds) {
+            $this->connected = false;
+            return false;
+        }
         
         if (isset($api_mode) && $api_mode === 'rest') {
             include_once __DIR__ . '/routeros_rest_api.class.php';
@@ -47,6 +60,13 @@ class RouterosAPI {
 
         $res = $this->instance->connect($ip, $login, $password);
         $this->connected = $this->instance->connected;
+        if ($useCache) {
+            if ($this->connected) {
+                unset($_SESSION['ros_offline'][$cacheKey]);
+            } else {
+                $_SESSION['ros_offline'][$cacheKey] = time();
+            }
+        }
         return $res;
     }
 
@@ -86,8 +106,8 @@ class RouterosBinaryAPI
     var $port      = 8728;  //  Port to connect to (default 8729 for ssl)
     var $ssl       = false; //  Connect using SSL (must enable api-ssl in IP/Services)
     var $timeout   = 3;     //  Connection attempt timeout and data read timeout
-    var $attempts  = 5;     //  Connection attempt count
-    var $delay     = 3;     //  Delay between connection attempts in seconds
+    var $attempts  = 2;     //  Connection attempt count
+    var $delay     = 1;     //  Delay between connection attempts in seconds
 
     var $socket;            //  Variable for storing socket resource
     var $error_no;          //  Variable for storing connection error number, if any
@@ -196,7 +216,10 @@ class RouterosBinaryAPI
                 }
                 fclose($this->socket);
             }
-            sleep($this->delay);
+            // no pause after the last attempt
+            if ($ATTEMPT < $this->attempts && $this->delay > 0) {
+                sleep($this->delay);
+            }
         }
 
         if ($this->connected) {

@@ -162,6 +162,8 @@ if ($id == "login" || substr($url, -1) == "p") {
 } elseif ($id == "connect"  && !empty($session)) {
   ini_set("max_execution_time",5);  
   include_once('./include/menu.php');
+  // explicit "Connect" always retries, even if the router was recently seen offline
+  unset($_SESSION['ros_offline']);
   $API = new RouterosAPI();
   $API->debug = false;
   if ($API->connect($iphost, $userhost, decrypt($passwdhost))){
