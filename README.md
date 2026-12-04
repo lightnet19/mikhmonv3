@@ -20,9 +20,41 @@
 > # Edit file .env dan ganti API_KEY dengan key acak Anda sendiri
 > ```
 >
-> **3. `include/notif_config.php`** — Dibuat otomatis saat Anda pertama kali menyimpan
+> **3. Password admin** — instalasi baru **tidak punya password bawaan**. Login ditolak
+> sampai password diset dari server:
+> ```bash
+> php tools/set-admin-password.php
+> ```
+> `include/config.php` dibuat otomatis dari `include/config.php.example` saat halaman
+> pertama kali dibuka. Password admin disimpan sebagai hash (`password_hash`); password
+> lama dari versi sebelumnya otomatis dikonversi saat login berhasil pertama kali.
+>
+> **⚠️ Upgrade dari versi ≤ v3.23 via `git pull`:** `include/config.php` tidak lagi dilacak Git.
+> `git pull` biasa akan **menolak** (jika router sudah pernah ditambahkan) atau **menghapus** file itu.
+> Jalankan urutan ini sekali saja, dari folder Mikhmon:
+> ```bash
+> cp include/config.php include/config.php.bak
+> git rm --cached include/config.php
+> git pull
+> ```
+> `config.php` tetap di tempat dan password admin lama tetap berlaku (otomatis dikonversi ke hash
+> saat login pertama). Hapus `include/config.php.bak` setelah login berhasil.
+>
+> **4. Web server** — pastikan `wa-gateway/`, `logs/`, `tools/`, `test/`, dan file berawalan titik
+> tidak bisa diakses dari browser. Apache: `.htaccess` sudah disertakan; berfungsi dengan `AllowOverride All` atau `FileInfo`
+> (default XAMPP/Laragon/cPanel). Dengan `AllowOverride None` (default Debian/Ubuntu) file ini diabaikan,
+> jadi blokir path tersebut di konfigurasi Apache utama.
+> Nginx: lihat blok `deny` di `nginx.conf`. Paling aman: jalankan `wa-gateway` di luar document root.
+>
+> **5. `include/notif_config.php`** — Dibuat otomatis saat Anda pertama kali menyimpan
 > pengaturan notifikasi dari halaman **Settings > Notifications**.
 > Tidak perlu dibuat manual — halaman ini sudah handle fresh install.
+
+#### Menjalankan tes otomatis
+```bash
+php test/run.php
+```
+Tidak butuh dependensi tambahan (cukup ekstensi `curl`). Tes menjalankan mock RouterOS REST lokal (`test/mock_routeros_rest.php`).
 
 #### Download update.zip
 [update.zip](https://raw.githubusercontent.com/laksa19/laksa19.github.io/master/download/update.zip){:target="_blank"}
@@ -66,7 +98,7 @@
 	- open project folder in terminal
 	- run terminal command --> docker-compose up -d
 	- go to localhost:8081. write ip address 192.168.88.1. write password 12345. apply configuration.
-	- go to localhost:8080. user:mikhmon password:1234. add router. ip address 172.27.0.7, user:admin, password: 12345. write 'test' other inputs.last click save button
+	- go to localhost:8080. set admin password first: `docker exec -it php_7_4 php /var/www/tools/set-admin-password.php`, then login. add router. ip address 172.27.0.7, user:admin, password: 12345. write 'test' other inputs.last click save button
 	- for stop --> docker-compose down
 	
 #### Update 09-08 2020 V3.19

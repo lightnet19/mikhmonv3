@@ -19,34 +19,19 @@ if (substr($_SERVER["REQUEST_URI"], -11) == "readcfg.php") {
 require_once __DIR__ . '/../lib/security.php';
 
 // read config
-$useradm = explode('<|<', $data['mikhmon'][1])[1];
-$passadm = explode('>|>', $data['mikhmon'][2])[1];
+$useradm = isset($data['mikhmon'][1]) ? (string)(explode('<|<', $data['mikhmon'][1])[1] ?? '') : '';
+$passadm = isset($data['mikhmon'][2]) ? (string)(explode('>|>', $data['mikhmon'][2])[1] ?? '') : '';
 
-// Soft migration for admin password ($passadm)
-if (isset($data['mikhmon'][2])) {
-    if ($passadm !== '' && strncmp($passadm, 'sodium:', 7) !== 0 && strncmp($passadm, 'openssl:', 8) !== 0) {
-        $decrypted = decrypt($passadm);
-        $new_encrypted = encrypt($decrypted);
-        $configFile = __DIR__ . '/config.php';
-        if (file_exists($configFile)) {
-            $content = file_get_contents($configFile);
-            $old_str = "mikhmon>|>" . $passadm;
-            $new_str = "mikhmon>|>" . $new_encrypted;
-            $content = str_replace($old_str, $new_str, $content);
-            file_put_contents($configFile, $content);
-            $passadm = $new_encrypted;
-            $data['mikhmon'][2] = 'mikhmon>|>' . $new_encrypted;
-        }
-    }
-}
+// Admin password ($passadm) is migrated to "hash:" (password_hash) on the
+// next successful login — see admin.php and admin_verify_password().
 
-if (!empty($session)) {
+if (!empty($session) && is_string($session) && isset($data[$session])) {
     $iphost = explode('!', $data[$session][1])[1];
     $userhost = explode('@|@', $data[$session][2])[1];
     $passwdhost = explode('#|#', $data[$session][3])[1];
     
     // Soft migration for session password ($passwdhost)
-    if ($passwdhost !== '' && strncmp($passwdhost, 'sodium:', 7) !== 0 && strncmp($passwdhost, 'openssl:', 8) !== 0) {
+    if (is_string($passwdhost) && $passwdhost !== '' && strncmp($passwdhost, 'sodium:', 7) !== 0 && strncmp($passwdhost, 'openssl:', 8) !== 0) {
         $decrypted = decrypt($passwdhost);
         $new_encrypted = encrypt($decrypted);
         $configFile = __DIR__ . '/config.php';
@@ -55,7 +40,8 @@ if (!empty($session)) {
             $old_str = $session . "#|#" . $passwdhost;
             $new_str = $session . "#|#" . $new_encrypted;
             $content = str_replace($old_str, $new_str, $content);
-            file_put_contents($configFile, $content);
+            file_put_contents($configFile, $content, LOCK_EX);
+            php_file_written($configFile);
             $passwdhost = $new_encrypted;
             $data[$session][3] = $session . '#|#' . $new_encrypted;
         }
@@ -69,7 +55,8 @@ if (!empty($session)) {
     $infolp = explode(')', $data[$session][9])[1];
     $idleto = explode('=', $data[$session][10])[1];
     $sesname = explode('+', $data[$session][10])[1];
-    $livereport = explode('@!@', $data[$session][11])[1];
+    // Older versions saved this field with "@|@" instead of "@!@": accept both
+    $livereport = isset($data[$session][11]) ? (preg_split('/@[!|]@/', $data[$session][11], 2)[1] ?? '') : '';
 
     // New REST API fields
     $api_mode = isset($data[$session][12]) ? explode('~', $data[$session][12])[1] : 'binary';

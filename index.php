@@ -53,6 +53,15 @@ if (!isset($_SESSION["mikhmon"])) {
   include('./include/config.php');
   include('./include/readcfg.php');
 
+// session must be an existing router key (blocks reflected XSS via ?session=)
+  if (!is_string($session) || !isset($data[$session]) || $session === 'mikhmon') {
+    echo "<script>window.location='./admin.php?id=sessions'</script>";
+    exit;
+  }
+
+// CSRF: every POST and every GET action (remove-*, enable-*, ...) must come from this site
+  protect_state_changing_request(array('remove', 'mac'));
+
 // theme  
   include('./include/theme.php');
   include('./settings/settheme.php');

@@ -344,6 +344,10 @@ class RouterosBinaryAPI
      */
     public function read($parse = true)
     {
+        // Not connected (router offline): PHP 8 throws TypeError on fread(false)
+        if (!is_resource($this->socket)) {
+            return array();
+        }
         $RESPONSE     = array();
         $receiveddone = false;
         while (true) {
@@ -431,6 +435,9 @@ class RouterosBinaryAPI
      */
     public function write($command, $param2 = true)
     {
+        if (!is_resource($this->socket)) {
+            return false;
+        }
         if ($command) {
             $data = explode("\n", $command);
             foreach ($data as $com) {
@@ -463,6 +470,9 @@ class RouterosBinaryAPI
      */
     public function comm($com, $arr = array())
     {
+        if (!is_resource($this->socket)) {
+            return array();
+        }
         $count = count($arr);
         $this->write($com, !$arr);
         $i = 0;
@@ -499,31 +509,9 @@ class RouterosBinaryAPI
     }
 }
 
-if (!function_exists('encrypt')) {
-	function encrypt($string, $key=128) {
-		$result = '';
-		for($i=0, $k= strlen($string); $i<$k; $i++) {
-			$char = substr($string, $i, 1);
-			$keychar = substr($key, ($i % strlen($key))-1, 1);
-			$char = chr(ord($char)+ord($keychar));
-			$result .= $char;
-		}
-		return base64_encode($result);
-	}
-}
-if (!function_exists('decrypt')) {
-	function decrypt($string, $key=128) {
-		$result = '';
-		$string = base64_decode($string);
-		for($i=0, $k=strlen($string); $i< $k ; $i++) {
-			$char = substr($string, $i, 1);
-			$keychar = substr($key, ($i % strlen($key))-1, 1);
-			$char = chr(ord($char)-ord($keychar));
-			$result .= $char;
-		}
-		return $result;
-	}
-}
+// encrypt()/decrypt() live in lib/security.php (sodium/openssl + legacy XOR fallback).
+// Load it here so every page that uses the API decrypts router passwords the same way.
+require_once __DIR__ . '/security.php';
 
 
 // Reformat date time MikroTik

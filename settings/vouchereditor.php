@@ -27,7 +27,15 @@ if (!isset($_SESSION["mikhmon"])) {
 
 // load config
 include('../include/config.php');
+
+// session must be an existing router key (blocks reflected XSS via ?session=)
+if (!is_string($session) || !isset($data[$session])) {
+  exit;
+}
 include('../include/readcfg.php');
+if (function_exists('protect_state_changing_request')) {
+	protect_state_changing_request();
+}
 
 
 
@@ -53,6 +61,8 @@ if (isset($_POST['save'])) {
 	$data = ($_POST['editor']);
 
 	fwrite($handle, $data);
+	fclose($handle);
+	if (function_exists('php_file_written')) { php_file_written($template); }
 		
 		//header("Location:$url");
 }

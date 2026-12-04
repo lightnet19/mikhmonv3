@@ -233,7 +233,7 @@ if (!isset($_SESSION["mikhmon"])) {
               <div class="card-body">
   
                   <?php $getinterface = $API->comm("/interface/print");
-                  $interface = $getinterface[$iface - 1]['name']; 
+                  $interface = $getinterface[(int)$iface - 1]['name'] ?? ''; 
                   /*$TotalReg = count($getinterface);
                   for ($i = 0; $i < $TotalReg; $i++) {
                     echo $getinterface[$i]['name'].'<br>';

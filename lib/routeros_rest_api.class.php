@@ -24,8 +24,8 @@ class RouterosRestAPI {
         $this->password = $password;
         
         // Test connection by checking system resource
-        $res = $this->request('GET', '/rest/system/resource', [], 2);
-        if ($res !== false) {
+        $res = $this->request('GET', '/rest/system/resource', null, 2);
+        if (is_array($res) && !isset($res['__error'])) {
             $this->connected = true;
             return true;
         }
@@ -36,116 +36,159 @@ class RouterosRestAPI {
         $this->connected = false;
     }
 
+    /**
+     * Binary-API style write()/read() compatibility (used by the report pages).
+     * Words are buffered until the end of a sentence ($param2 === true), then the
+     * sentence is translated to comm(): "/menu/cmd", "?prop=value" / "?=prop=value"
+     * (query) and "=prop=value" (attribute). read() returns that result.
+     */
+    private $pendingWords = array();
+    private $lastResult = array();
+
+    public function write($command, $param2 = true) {
+        $this->pendingWords[] = (string)$command;
+        if ($param2 === true) {
+            $words = $this->pendingWords;
+            $this->pendingWords = array();
+            $cmd = array_shift($words);
+            $args = array();
+            foreach ($words as $w) {
+                if (strncmp($w, '?=', 2) === 0) {
+                    $prefix = '?';
+                    $kv = substr($w, 2);
+                } elseif ($w !== '' && $w[0] === '?') {
+                    $prefix = '?';
+                    $kv = substr($w, 1);
+                } elseif ($w !== '' && $w[0] === '=') {
+                    $prefix = '';
+                    $kv = substr($w, 1);
+                } else {
+                    continue;
+                }
+                $pos = strpos($kv, '=');
+                $key = $pos === false ? $kv : substr($kv, 0, $pos);
+                $args[$prefix . $key] = $pos === false ? '' : substr($kv, $pos + 1);
+            }
+            $this->lastResult = $this->comm($cmd, $args);
+        }
+        return true;
+    }
+
+    public function read($parse = true) {
+        $result = $this->lastResult;
+        $this->lastResult = array();
+        return $result;
+    }
+
+    /**
+     * Map a RouterOS API-style command to the REST API (RouterOS v7.1+).
+     *   print  -> GET    /rest/<menu>[?prop=value]   (".id" filter -> GET /rest/<menu>/<id>)
+     *   add    -> PUT    /rest/<menu>                (returns the new ".id", like the binary API)
+     *   set    -> PATCH  /rest/<menu>/<id>
+     *   remove -> DELETE /rest/<menu>/<id>
+     *   other  -> POST   /rest/<menu>/<command>      (reset-counters, monitor-traffic, reboot, ...)
+     * Errors are returned as array('!trap' => array(array('message' => ...))) like the binary API.
+     */
     public function comm($com, $arr = array()) {
         $com = trim($com, '/');
         $parts = explode('/', $com);
         $action = end($parts);
-        
-        // Extract command action and path
-        if (in_array($action, ['print', 'add', 'set', 'remove', 'enable', 'disable'])) {
+
+        if (in_array($action, array('print', 'add', 'set', 'remove'), true)) {
             array_pop($parts);
-            $basePath = '/rest/' . implode('/', $parts);
         } else {
-            $basePath = '/rest/' . implode('/', $parts);
-            $action = 'print'; // Default action is print (GET)
+            $action = 'command';
         }
+        $basePath = '/rest/' . implode('/', $parts);
 
-        $method = 'GET';
-        $params = [];
-
-        // Parse arguments ($arr)
+        // API arguments: "?prop" = query filter, "=prop" or "prop" = attribute.
+        // Keep the leading "." of ".id" / ".proplist" (they are real property names).
+        $params = array();
         if (is_array($arr)) {
             foreach ($arr as $k => $v) {
-                $cleanKey = ltrim($k, '?=~. ');
-                $params[$cleanKey] = $v;
+                $params[ltrim((string)$k, '?=')] = $v;
             }
+        }
+        $id = null;
+        if (array_key_exists('.id', $params)) {
+            $id = (string)$params['.id'];
+        } elseif (array_key_exists('numbers', $params)) {
+            $id = (string)$params['numbers'];
         }
 
         switch ($action) {
             case 'print':
-                $method = 'GET';
-                $queryString = '';
-                if (!empty($params)) {
-                    $queryParts = [];
+                $countOnly = array_key_exists('count-only', $params);
+                unset($params['count-only']);
+                if ($id !== null) {
+                    if ($id === '') {
+                        return $countOnly ? 0 : array();
+                    }
+                    unset($params['.id'], $params['numbers']);
+                    $response = $this->request('GET', $basePath . '/' . rawurlencode($id));
+                    $response = is_array($response) && !isset($response['__error']) ? array($response) : array();
+                } else {
+                    $query = array();
                     foreach ($params as $k => $v) {
-                        if ($k === 'count-only') continue;
-                        $queryParts[] = urlencode($k) . '=' . urlencode($v);
+                        $query[] = rawurlencode($k) . '=' . rawurlencode((string)$v);
                     }
-                    if (!empty($queryParts)) {
-                        $queryString = '?' . implode('&', $queryParts);
-                    }
-                }
-                $response = $this->request($method, $basePath . $queryString);
-                
-                // Compatibility wrapping
-                if (is_array($response)) {
-                    if (isset($params['count-only'])) {
-                        return count($response);
-                    }
-                    // Wrap single associative array response in a sequential array
-                    if (!empty($response) && !isset($response[0])) {
+                    $response = $this->request('GET', $basePath . ($query ? '?' . implode('&', $query) : ''));
+                    if (!is_array($response) || isset($response['__error'])) {
+                        $response = array();
+                    } elseif (!empty($response) && !isset($response[0])) {
                         $response = array($response);
                     }
-                    return $response;
+                }
+                return $countOnly ? (string)count($response) : $response;
+
+            case 'add':
+                $response = $this->request('PUT', $basePath, $params);
+                if (is_array($response) && isset($response['__error'])) {
+                    return $this->trap($response);
+                }
+                return (is_array($response) && isset($response['.id'])) ? $response['.id'] : array();
+
+            case 'set':
+            case 'remove':
+                if ($id === null || $id === '') {
+                    // Nothing to change (e.g. the item was not found by a previous print)
+                    return array();
+                }
+                unset($params['.id'], $params['numbers']);
+                $path = $basePath . '/' . rawurlencode($id);
+                $response = ($action === 'set')
+                    ? $this->request('PATCH', $path, $params)
+                    : $this->request('DELETE', $path);
+                if (is_array($response) && isset($response['__error'])) {
+                    return $this->trap($response);
                 }
                 return array();
 
-            case 'add':
-                $method = 'POST';
-                $response = $this->request($method, $basePath, $params);
-                if (is_array($response) && !isset($response[0]) && !empty($response)) {
-                    $response = array($response);
-                }
-                return is_array($response) ? $response : array();
-
-            case 'set':
-                $method = 'PATCH';
-                $id = isset($params['.id']) ? $params['.id'] : (isset($params['numbers']) ? $params['numbers'] : null);
-                if ($id !== null) {
-                    unset($params['.id']);
-                    unset($params['numbers']);
-                    $response = $this->request($method, $basePath . '/' . urlencode($id), $params);
-                } else {
-                    $response = $this->request('POST', $basePath . '/set', $params);
-                }
-                if (is_array($response) && !isset($response[0]) && !empty($response)) {
-                    $response = array($response);
-                }
-                return is_array($response) ? $response : array();
-
-            case 'remove':
-                $method = 'DELETE';
-                $id = isset($params['.id']) ? $params['.id'] : (isset($params['numbers']) ? $params['numbers'] : null);
-                if ($id !== null) {
-                    $response = $this->request($method, $basePath . '/' . urlencode($id));
-                } else {
-                    $response = $this->request('POST', $basePath . '/remove', $params);
-                }
-                if (is_array($response) && !isset($response[0]) && !empty($response)) {
-                    $response = array($response);
-                }
-                return is_array($response) ? $response : array();
-
-            case 'enable':
-            case 'disable':
-                $response = $this->request('POST', $basePath . '/' . $action, $params);
-                if (is_array($response) && !isset($response[0]) && !empty($response)) {
-                    $response = array($response);
-                }
-                return is_array($response) ? $response : array();
-
             default:
-                $response = $this->request('POST', '/rest/' . $com, $params);
-                if (is_array($response) && !isset($response[0]) && !empty($response)) {
+                $response = $this->request('POST', $basePath, $params);
+                if (is_array($response) && isset($response['__error'])) {
+                    return $this->trap($response);
+                }
+                if (is_array($response) && !empty($response) && !isset($response[0])) {
                     $response = array($response);
                 }
                 return is_array($response) ? $response : array();
         }
     }
 
+    private function trap($error) {
+        $msg = $error['detail'] ?? ($error['message'] ?? 'REST API error');
+        return array('!trap' => array(array('message' => (string)$msg)));
+    }
+
     private function request($method, $path, $body = null, $customTimeout = null) {
         $protocol = $this->ssl ? 'https' : 'http';
-        $url = $protocol . '://' . $this->ip . ':' . $this->port . $path;
+        // "host:port" (binary-API style) -> use only the host; the REST port is configured separately
+        $host = $this->ip;
+        if (substr_count($host, ':') === 1) {
+            $host = explode(':', $host)[0];
+        }
+        $url = $protocol . '://' . $host . ':' . $this->port . $path;
 
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, $url);
@@ -166,7 +209,7 @@ class RouterosRestAPI {
         ];
 
         if ($body !== null && ($method === 'POST' || $method === 'PATCH' || $method === 'PUT')) {
-            $jsonBody = json_encode($body);
+            $jsonBody = json_encode(empty($body) ? new stdClass() : $body);
             curl_setopt($ch, CURLOPT_POSTFIELDS, $jsonBody);
             $headers[] = 'Content-Length: ' . strlen($jsonBody);
         }
@@ -183,13 +226,23 @@ class RouterosRestAPI {
         }
 
         if ($httpCode >= 200 && $httpCode < 300) {
+            if ($response === '' || $response === null) {
+                return array();
+            }
             $decoded = json_decode($response, true);
             if (json_last_error() === JSON_ERROR_NONE) {
                 return $decoded;
             }
             return $response;
         }
-        
+
+        if ($httpCode >= 400) {
+            $decoded = json_decode((string)$response, true);
+            $error = is_array($decoded) ? $decoded : array('message' => 'HTTP ' . $httpCode);
+            $error['__error'] = $httpCode;
+            return $error;
+        }
+
         return false;
     }
 }

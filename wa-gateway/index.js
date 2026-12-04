@@ -9,13 +9,31 @@ const qrcode = require('qrcode-terminal');
 const pino = require('pino');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 require('dotenv').config();
 
 const app = express();
 app.use(express.json());
 
 const PORT = process.env.PORT || 3001;
-const API_KEY = process.env.API_KEY || 'mikhmon-secret-key-2026';
+// Listen on localhost by default. Set HOST=0.0.0.0 only if Mikhmon runs on another machine
+// (and then protect the port with a firewall).
+const HOST = process.env.HOST || '127.0.0.1';
+const API_KEY = process.env.API_KEY || '';
+
+// Refuse to start without a strong, non-placeholder API key.
+if (API_KEY.length < 32 || /GANTI|CHANGE|mikhmon-secret-key/i.test(API_KEY)) {
+  console.error('FATAL: API_KEY di .env kosong, terlalu pendek (< 32 karakter), atau masih nilai contoh.');
+  console.error("Generate: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\"");
+  process.exit(1);
+}
+const API_KEY_BUF = Buffer.from(API_KEY, 'utf8');
+
+function isValidApiKey(value) {
+  if (typeof value !== 'string') return false;
+  const given = Buffer.from(value, 'utf8');
+  return given.length === API_KEY_BUF.length && crypto.timingSafeEqual(given, API_KEY_BUF);
+}
 
 // Anti-ban configuration variables
 const MAX_MSGS_PER_DAY = parseInt(process.env.MAX_MSGS_PER_DAY || 50);
@@ -234,7 +252,7 @@ async function processQueue() {
 // Auth token check middleware
 app.use((req, res, next) => {
   const apiKey = req.headers['x-api-key'];
-  if (apiKey !== API_KEY) {
+  if (!isValidApiKey(apiKey)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   next();
@@ -327,8 +345,8 @@ app.get('/status', (req, res) => {
 });
 
 app.post('/send', async (req, res) => {
-  const { phone, message } = req.body;
-  if (!phone || !message) {
+  const { phone, message } = req.body || {};
+  if (typeof phone !== 'string' || typeof message !== 'string' || !phone || !message) {
     return res.status(400).json({ error: 'Missing phone or message parameter' });
   }
 
@@ -377,7 +395,7 @@ app.post('/send', async (req, res) => {
 });
 
 // Start the Express server and WhatsApp connection
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Baileys WA Gateway running on http://127.0.0.1:${PORT}`);
+app.listen(PORT, HOST, () => {
+  console.log(`Baileys WA Gateway running on http://${HOST}:${PORT}`);
   connectToWhatsApp();
 });
