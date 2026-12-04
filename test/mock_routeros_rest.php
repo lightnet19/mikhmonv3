@@ -14,6 +14,12 @@
  * Every request is appended to <state>.requests.log as "METHOD PATH BODY".
  */
 
+// Test tool only: run under "php -S" (cli-server), never through the web server
+if (PHP_SAPI !== 'cli-server') {
+    http_response_code(404);
+    exit;
+}
+
 $stateFile = getenv('MOCK_STATE') ?: sys_get_temp_dir() . '/mikhmon_mock_state.json';
 $logFile = $stateFile . '.requests.log';
 
