@@ -149,6 +149,12 @@ class RouterosRestAPI {
                 return (is_array($response) && isset($response['.id'])) ? $response['.id'] : array();
 
             case 'set':
+                if ($id === null) {
+                    // Singleton menu without items (e.g. /ip/proxy, /system/identity)
+                    $response = $this->request('POST', $basePath . '/set', $params);
+                    return (is_array($response) && isset($response['__error'])) ? $this->trap($response) : array();
+                }
+                // fall through
             case 'remove':
                 if ($id === null || $id === '') {
                     // Nothing to change (e.g. the item was not found by a previous print)

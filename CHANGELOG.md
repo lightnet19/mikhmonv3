@@ -4,6 +4,19 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 
 Format berdasarkan [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased] — Modul PPP / PPPoE + isolir otomatis
+
+### Added
+- Menu **PPP / PPPoE**: User PPP (daftar dengan status jatuh tempo + filter, tambah, edit, enable/disable, hapus), Profil PPP (tambah, edit, hapus; profil yang masih dipakai tidak bisa dihapus), PPP Aktif (putuskan sesi).
+- Jatuh tempo per pelanggan disimpan sebagai tag di komentar secret (`[mk:due=…]`); aksi Perpanjang, Isolir sekarang, Buka isolir.
+- **Isolir otomatis** (`tools/ppp-isolir.php`, cron): isolir pelanggan yang lewat jatuh tempo + masa tenggang (pindah ke profil isolir atau nonaktifkan), buka isolir otomatis bila jatuh tempo sudah diperpanjang, ringkasan & pengingat H-n ke WhatsApp/Telegram. Halaman PPP > Isolir untuk pengaturan per router, membuat profil isolir, pratinjau, dan menjalankan manual.
+- **Halaman "silakan bayar"** untuk pelanggan terisolir (`isolir/`, publik): mengenali pelanggan dari IP, menampilkan jatuh tempo, instruksi pembayaran, tombol konfirmasi WhatsApp; cache 60 detik, no-cache, CSP ketat.
+- **Pengalihan ke halaman bayar**: pasang/hapus aturan router (web proxy redirect, NAT, filter; RouterOS v6 & v7) dari halaman PPP > Isolir, atau salin skrip RouterOS yang dihasilkan.
+- `lib/ppp.php`: logika bersama UI dan cron; `include/ppp_config.php` untuk pengaturan (tidak di-commit).
+
+### Tests
+- 42 pemeriksaan baru (tag/tanggal, aturan isolir dan pengalihan terhadap mock RouterOS, cron ujung ke ujung); total 109. Mock REST kini meniru boolean RouterOS (`yes/no` → `true/false`).
+
 ## [Unreleased] — Router offline: halaman tidak lagi menggantung
 
 ### Changed

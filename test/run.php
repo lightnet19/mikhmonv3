@@ -153,7 +153,7 @@ if (!extension_loaded('curl')) {
 
     $API->comm('/ip/hotspot/user/set', array('.id' => '*1', 'disabled' => 'yes'));
     $a = $API->comm('/ip/hotspot/user/print', array('?.id' => '*1'));
-    check('set via PATCH /<id>', ($a[0]['disabled'] ?? '') === 'yes');
+    check('set via PATCH /<id>', ($a[0]['disabled'] ?? '') === 'true');
 
     $API->comm('/ip/hotspot/user/remove', array('.id' => '*2'));
     check('remove via DELETE /<id>', count($API->comm('/ip/hotspot/user/print', array('?name' => 'bob'))) === 0);
@@ -204,6 +204,152 @@ $j = json_decode((string)shell_exec(escapeshellarg(PHP_BINARY) . ' -d display_er
 check('refused connection gives up in < 3 s (was 15 s)', isset($j['one']) && $j['one'] < 3, json_encode($j));
 check('CLI does not use the offline cache (cron always checks)', isset($j['flag']) && $j['flag'] === false);
 check('NOC check disables the offline cache (no false alerts from the dashboard)', strpos((string)file_get_contents(__DIR__ . '/../lib/noc.php'), '$API->offlineCacheSeconds = 0;') !== false);
+
+// ---------------------------------------------------------------- PPP module
+echo "\nPPP module (lib/ppp.php)\n";
+require_once __DIR__ . '/../lib/ppp.php';
+check('add_months clamps end of month', ppp_add_months('2026-01-31', 1) === '2026-02-28' && ppp_add_months('2024-01-31', 1) === '2024-02-29');
+check('add_months crosses year', ppp_add_months('2026-12-15', 1) === '2027-01-15' && ppp_add_months('2026-11-30', 3) === '2027-02-28');
+$c = ppp_build_comment('Pak Budi [RT 3]', '2026-12-31', 'profile', 'paket 10M;x=y');
+$t = ppp_parse_comment($c);
+check('comment tag round-trip', $t['text'] === 'Pak Budi [RT 3]' && $t['due'] === '2026-12-31' && $t['iso'] === 'profile' && $t['orig'] === 'paket 10M;x=y', $c);
+check('comment without tag', ppp_parse_comment('biasa')['due'] === null && ppp_parse_comment('biasa')['text'] === 'biasa');
+check('user text cannot forge a tag', ppp_parse_comment(ppp_build_comment('x [mk:due=2000-01-01]', null))['due'] === null);
+check('invalid date in tag ignored', ppp_parse_comment('a [mk:due=2026-02-30]')['due'] === null);
+$set = array('grace_days' => 2, 'reminder_days' => 3, 'isolir_mode' => 'profile', 'isolir_profile' => 'isolir');
+$st = function ($due, $extra = array()) use ($set) {
+    return ppp_secret_status(array('comment' => ppp_build_comment('', $due)) + $extra, '2026-12-10', $set);
+};
+check('status ok / soon / grace / overdue', $st('2026-12-20') === 'ok' && $st('2026-12-13') === 'soon' && $st('2026-12-08') === 'grace' && $st('2026-12-07') === 'overdue', $st('2026-12-08'));
+check('status none / disabled', $st(null) === 'none' && $st('2026-12-01', array('disabled' => 'true')) === 'disabled');
+
+if (extension_loaded('curl')) {
+    $pstate = tempnam(sys_get_temp_dir(), 'mkppp');
+    $today = '2026-12-10';
+    $mk = function ($due, $iso = null, $orig = null) { return ppp_build_comment('cust', $due, $iso, $orig); };
+    file_put_contents($pstate, json_encode(array(
+        'system/resource' => array('version' => '7.15'),
+        'ppp/profile' => array(
+            array('.id' => '*P0', 'name' => 'default', 'default' => 'true'),
+            array('.id' => '*P1', 'name' => 'paket10M', 'rate-limit' => '5M/10M', 'default' => 'false'),
+        ),
+        'ppp/secret' => array(
+            array('.id' => '*S1', 'name' => 'late', 'profile' => 'paket10M', 'disabled' => 'false', 'comment' => $mk('2026-11-30')),
+            array('.id' => '*S2', 'name' => 'grace', 'profile' => 'paket10M', 'disabled' => 'false', 'comment' => $mk('2026-12-09')),
+            array('.id' => '*S3', 'name' => 'soon', 'profile' => 'paket10M', 'disabled' => 'false', 'comment' => $mk('2026-12-12')),
+            array('.id' => '*S4', 'name' => 'paid', 'profile' => 'isolir', 'disabled' => 'false', 'comment' => $mk('2027-01-09', 'profile', 'paket10M')),
+            array('.id' => '*S5', 'name' => 'nodue', 'profile' => 'paket10M', 'disabled' => 'false', 'comment' => 'tanpa tanggal'),
+            array('.id' => '*S6', 'name' => 'admin-off', 'profile' => 'paket10M', 'disabled' => 'true', 'comment' => $mk('2026-10-01')),
+        ),
+        'ppp/active' => array(
+            array('.id' => '*A1', 'name' => 'late', 'address' => '10.0.0.2'),
+            array('.id' => '*A4', 'name' => 'paid', 'address' => '10.0.0.4'),
+            array('.id' => '*A5', 'name' => 'nodue', 'address' => '10.0.0.5'),
+        ),
+    )));
+    $pport = 20000 + mt_rand(0, 999);
+    $pproc = proc_open('exec ' . escapeshellarg(PHP_BINARY) . ' -S 127.0.0.1:' . $pport . ' ' . escapeshellarg(__DIR__ . '/mock_routeros_rest.php'),
+        array(array('pipe', 'r'), array('file', '/dev/null', 'w'), array('file', '/dev/null', 'w')), $pp, null, array('MOCK_STATE' => $pstate) + getenv());
+    for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $pport); $i++) {
+        usleep(100000);
+    }
+    $GLOBALS['api_mode'] = 'rest';
+    $GLOBALS['rest_port'] = $pport;
+    $GLOBALS['rest_ssl'] = 0;
+    $P = new RouterosAPI();
+    check('ppp: connect to mock', $P->connect('127.0.0.1', 'admin', 'secret'));
+    $byName = function ($name) use ($P) { $r = $P->comm('/ppp/secret/print', array('?name' => $name)); return $r[0] ?? null; };
+    $activeNames = function () use ($P) { return array_map(function ($a) { return $a['name']; }, (array)$P->comm('/ppp/active/print')); };
+    $settings = array('isolir_enabled' => true, 'isolir_mode' => 'profile', 'isolir_profile' => 'isolir', 'grace_days' => 2, 'reminder_days' => 3, 'default_months' => 1);
+
+    $before = file_get_contents($pstate);
+    $dry = ppp_isolir_check($P, $settings, $today, true);
+    check('dry run lists late/paid/soon', $dry['isolated'] === array('late') && $dry['restored'] === array('paid') && count($dry['due_soon']) === 1, json_encode($dry));
+    check('dry run changes nothing', file_get_contents($pstate) === $before);
+
+    $run = ppp_isolir_check($P, $settings, $today, false);
+    $late = $byName('late');
+    $lt = ppp_parse_comment($late['comment']);
+    check('overdue -> moved to isolir profile', $late['profile'] === 'isolir' && $lt['iso'] === 'profile' && $lt['orig'] === 'paket10M' && $lt['text'] === 'cust', json_encode($late));
+    check('grace period respected', $byName('grace')['profile'] === 'paket10M');
+    $paid = $byName('paid');
+    check('extended elsewhere -> restored', $paid['profile'] === 'paket10M' && ppp_parse_comment($paid['comment'])['iso'] === null && ppp_parse_comment($paid['comment'])['due'] === '2027-01-09');
+    check('admin-disabled secret untouched', $byName('admin-off')['disabled'] === 'true' && ppp_parse_comment($byName('admin-off')['comment'])['iso'] === null);
+    check('sessions of changed users disconnected, others kept', $activeNames() === array('nodue'), json_encode($activeNames()));
+
+    list($newDue, $err) = ppp_extend($P, $byName('late'), 1, $today);
+    $late = $byName('late');
+    check('extend from today when overdue + restore', $err === null && $newDue === '2027-01-10' && $late['profile'] === 'paket10M' && ppp_parse_comment($late['comment'])['due'] === '2027-01-10');
+    list($newDue) = ppp_extend($P, $byName('soon'), 2, $today);
+    check('extend from current due when not yet due', $newDue === '2027-02-12');
+
+    $dset = array('isolir_mode' => 'disable') + $settings;
+    check('disable mode: isolate', ppp_isolate($P, $byName('grace'), $dset) === null && $byName('grace')['disabled'] === 'true' && ppp_parse_comment($byName('grace')['comment'])['iso'] === 'disable');
+    check('disable mode: unisolate', ppp_unisolate($P, $byName('grace')) === null && $byName('grace')['disabled'] === 'false' && $byName('grace')['profile'] === 'paket10M');
+
+    check('create isolir profile', ppp_create_isolir_profile($P, 'isolir') === null && count($P->comm('/ppp/profile/print', array('?name' => 'isolir'))) === 1);
+    check('create isolir profile is idempotent', ppp_create_isolir_profile($P, 'isolir') === null && count($P->comm('/ppp/profile/print', array('?name' => 'isolir'))) === 1);
+
+    $nd = $byName('nodue');
+    check('unset empty property', ppp_set_with_unset($P, '/ppp/secret', $nd['.id'], array('remote-address' => '10.9.9.9'), $nd) === null && $byName('nodue')['remote-address'] === '10.9.9.9');
+    $log = (string)@file_get_contents($pstate . '.requests.log');
+    ppp_set_with_unset($P, '/ppp/secret', $nd['.id'], array('remote-address' => ''), $byName('nodue'));
+    $log = (string)@file_get_contents($pstate . '.requests.log');
+    check('clearing a field sends unset', strpos($log, 'POST /rest/ppp/secret/unset {".id":"*S5","value-name":"remote-address"}') !== false);
+
+    // --- payment page redirect rules
+    $rset = array('isolir_mode' => 'profile', 'server_ip' => '192.168.88.10', 'page_url' => 'http://192.168.88.10/isolir/?session=rt1', 'proxy_port' => 8082) + ppp_default_router_settings();
+    check('redirect needs server IP and URL', ppp_redirect_problem(ppp_default_router_settings()) !== null && ppp_redirect_problem($rset) === null);
+    check('redirect needs profile mode', ppp_redirect_problem(array('isolir_mode' => 'disable') + $rset) !== null);
+    $scr = ppp_redirect_script($rset, 7);
+    check('script: v7 proxy redirect, escaped ?, NAT excludes server', strpos($scr, 'action=redirect action-data="http://192.168.88.10/isolir/\?session=rt1"') !== false
+        && strpos($scr, 'dst-address=!192.168.88.10 action=redirect to-ports=8082') !== false);
+    check('script: v6 uses deny + redirect-to', strpos(ppp_redirect_script($rset, 6), 'action=deny redirect-to=') !== false);
+    // existing admin rules that must stay below ours and untouched
+    $P->comm('/ip/firewall/filter/add', array('chain' => 'forward', 'action' => 'fasttrack-connection', 'comment' => 'admin-1'));
+    $P->comm('/ip/firewall/filter/add', array('chain' => 'input', 'action' => 'drop', 'comment' => 'admin-2'));
+    $P->comm('/ip/firewall/nat/add', array('chain' => 'srcnat', 'action' => 'masquerade', 'comment' => 'admin-nat'));
+    check('apply redirect: no errors', ppp_redirect_apply($P, $rset) === array());
+    $filters = $P->comm('/ip/firewall/filter/print');
+    $order = array_map(function ($r) { return ($r['comment'] ?? '') . ':' . ($r['chain'] ?? '') . ':' . ($r['action'] ?? ''); }, $filters);
+    check('filter rules placed above admin rules, in order', count($filters) === 9
+        && $order[0] === 'mikhmon-isolir:input:accept' && $order[1] === 'mikhmon-isolir:input:drop'
+        && $order[6] === 'mikhmon-isolir:forward:reject' && $order[7] === 'admin-1:forward:fasttrack-connection' && $order[8] === 'admin-2:input:drop', implode(' | ', $order));
+    $nat = $P->comm('/ip/firewall/nat/print');
+    check('NAT redirect above masquerade', ($nat[0]['comment'] ?? '') === 'mikhmon-isolir' && ($nat[0]['to-ports'] ?? '') === '8082' && ($nat[1]['comment'] ?? '') === 'admin-nat');
+    $px = $P->comm('/ip/proxy/print');
+    $acc = $P->comm('/ip/proxy/access/print');
+    check('web proxy enabled + redirect access rule', ($px[0]['enabled'] ?? '') === 'yes' && ($px[0]['port'] ?? '') === '8082' && ($acc[0]['action'] ?? '') === 'redirect' && ($acc[0]['action-data'] ?? '') === $rset['page_url']);
+    ppp_redirect_apply($P, $rset);
+    $st2 = ppp_redirect_status($P);
+    check('re-apply is idempotent (no duplicates)', $st2['/ip/firewall/filter'] === 7 && $st2['/ip/firewall/nat'] === 1 && $st2['/ip/proxy/access'] === 1, json_encode($st2));
+    // proxy already running on another port: reuse it
+    $P->comm('/ip/proxy/set', array('enabled' => 'true', 'port' => '3128'));
+    ppp_redirect_apply($P, $rset);
+    $nat = $P->comm('/ip/firewall/nat/print', array('?comment' => 'mikhmon-isolir'));
+    check('existing proxy port reused', ($nat[0]['to-ports'] ?? '') === '3128');
+    check('remove deletes only Mikhmon rules', ppp_redirect_remove($P) === 9 && count($P->comm('/ip/firewall/filter/print')) === 2 && count($P->comm('/ip/firewall/nat/print')) === 1);
+    // the proxy is now enabled (port 3128) without Mikhmon rules = used by the admin: refuse
+    $errs = ppp_redirect_apply($P, $rset);
+    check('proxy already used by admin -> refuse, nothing installed', count($errs) === 1 && strpos($errs[0], '3128') !== false
+        && count($P->comm('/ip/firewall/filter/print')) === 2 && count($P->comm('/ip/proxy/access/print')) === 0, json_encode($errs));
+    check('URL host must be the server IP', ppp_redirect_problem(array('page_url' => 'http://10.9.9.9/isolir/?session=rt1') + $rset) !== null
+        && ppp_redirect_problem(array('page_url' => 'http://mikhmon.lan/isolir/?session=rt1') + $rset) === null);
+    // dynamic rule first (RouterOS v7 fasttrack dummy rule): our rules go after it, before static admin rules
+    $P->comm('/ip/proxy/set', array('enabled' => 'false'));
+    $raw = json_decode(file_get_contents($pstate), true);
+    array_unshift($raw['ip/firewall/filter'], array('.id' => '*FFFFFFFE', 'chain' => 'forward', 'action' => 'passthrough', 'dynamic' => 'true', 'comment' => 'special dummy rule'));
+    file_put_contents($pstate, json_encode($raw));
+    check('apply with a dynamic first rule: no errors', ppp_redirect_apply($P, $rset) === array());
+    $order = array_map(function ($r) { return $r['comment'] ?? ''; }, $P->comm('/ip/firewall/filter/print'));
+    check('dynamic rule stays first, ours next, admin rules last', $order[0] === 'special dummy rule' && $order[1] === 'mikhmon-isolir' && $order[7] === 'mikhmon-isolir'
+        && $order[8] === 'admin-1' && $order[9] === 'admin-2', implode(' | ', $order));
+
+    proc_terminate($pproc);
+    proc_close($pproc);
+    @unlink($pstate);
+    @unlink($pstate . '.requests.log');
+}
 
 // ---------------------------------------------------------------- NOC cron
 echo "\nNOC cron (tools/noc-check.php)\n";
@@ -296,6 +442,76 @@ if (!extension_loaded('curl')) {
 
     proc_terminate($mock);
     proc_close($mock);
+    exec('rm -rf ' . escapeshellarg($app));
+}
+
+// ---------------------------------------------------------------- PPP isolation cron
+echo "\nPPP isolation cron (tools/ppp-isolir.php)\n";
+if (extension_loaded('curl')) {
+    $root = realpath(__DIR__ . '/..');
+    $app = sys_get_temp_dir() . '/mikhmon_ppp_' . getmypid();
+    foreach (array('lib', 'tools', 'include', 'logs', 'test') as $d) {
+        @mkdir("$app/$d", 0777, true);
+    }
+    foreach (glob("$root/lib/*.php") as $f) {
+        copy($f, "$app/lib/" . basename($f));
+    }
+    copy("$root/tools/ppp-isolir.php", "$app/tools/ppp-isolir.php");
+    copy("$root/test/mock_routeros_rest.php", "$app/test/mock_routeros_rest.php");
+    file_put_contents("$app/include/.key.php", "<?php \$encryption_key = '" . base64_encode(random_bytes(32)) . "';\n");
+    $encPass = trim(shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('$_SERVER["REQUEST_URI"]=""; require "' . $app . '/lib/security.php"; echo encrypt("secret");')));
+    $mport = 21000 + mt_rand(0, 999);
+    file_put_contents("$app/include/config.php", "<?php\n"
+        . "\$data['mikhmon'] = array ('1'=>'mikhmon<|<admin','mikhmon>|>');\n"
+        . "\$data['rt1'] = array ('1'=>'rt1!127.0.0.1','rt1@|@admin','rt1#|#$encPass','rt1%x','rt1^x','rt1&Rp','rt1*10','rt1(1','rt1)','rt1=10','rt1@!@enable','rt1~rest','rt1{" . $mport . "','rt1}0');\n"
+        . "\$data['rt2'] = array ('1'=>'rt2!127.0.0.1','rt2@|@admin','rt2#|#$encPass','rt2%x','rt2^x','rt2&Rp','rt2*10','rt2(1','rt2)','rt2=10','rt2@!@enable','rt2~rest','rt2{" . $mport . "','rt2}0');\n");
+    file_put_contents("$app/include/notif_config.php", "<?php \$notif_config = array('telegram_enabled'=>false,'wa_enabled'=>false);\n");
+    file_put_contents("$app/include/ppp_config.php", "<?php \$ppp_config = " . var_export(array('timezone' => 'Asia/Jakarta', 'routers' => array(
+        'rt1' => array('isolir_enabled' => true, 'isolir_mode' => 'profile', 'isolir_profile' => 'isolir', 'grace_days' => 0, 'reminder_days' => 3, 'default_months' => 1),
+    )), true) . ";\n");
+    $todayJkt = (new DateTime('now', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
+    $past = ppp_add_months($todayJkt, -1);
+    $mstate = "$app/mock.json";
+    file_put_contents($mstate, json_encode(array(
+        'system/resource' => array('version' => '7.15'),
+        'ppp/secret' => array(
+            array('.id' => '*S1', 'name' => 'telat', 'profile' => 'paket5M', 'disabled' => 'false', 'comment' => ppp_build_comment('', $past)),
+            array('.id' => '*S2', 'name' => 'besok', 'profile' => 'paket5M', 'disabled' => 'false', 'comment' => ppp_build_comment('', date('Y-m-d', strtotime($todayJkt . ' +1 day')))),
+        ),
+    )));
+    $mp = proc_open('exec ' . escapeshellarg(PHP_BINARY) . ' -S 127.0.0.1:' . $mport . ' ' . escapeshellarg("$app/test/mock_routeros_rest.php"),
+        array(array('pipe', 'r'), array('file', '/dev/null', 'w'), array('file', '/dev/null', 'w')), $pp, null, array('MOCK_STATE' => $mstate) + getenv());
+    for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $mport); $i++) {
+        usleep(100000);
+    }
+    $runIso = function ($args = '') use ($app) {
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg("$app/tools/ppp-isolir.php") . ' ' . $args . ' 2>&1', $o, $code);
+        return array($code, implode("\n", $o));
+    };
+    $profileOf = function ($name) use ($mstate) {
+        foreach (json_decode(file_get_contents($mstate), true)['ppp/secret'] as $s) {
+            if ($s['name'] === $name) {
+                return $s['profile'];
+            }
+        }
+        return null;
+    };
+    list($code, $out) = $runIso('--dry-run');
+    check('cron dry-run reports, changes nothing', $code === 0 && strpos($out, 'isolated: telat') !== false && strpos($out, 'due_soon: besok') !== false && $profileOf('telat') === 'paket5M', $out);
+    check('cron dry-run sends no notification', !file_exists("$app/logs/notif.log") || strpos(file_get_contents("$app/logs/notif.log"), 'PPP_') === false);
+    list($code, $out) = $runIso();
+    $nlog = (string)@file_get_contents("$app/logs/notif.log");
+    check('cron isolates overdue customer', $code === 0 && $profileOf('telat') === 'isolir', "code=$code $out");
+    check('cron notifies summary + due-soon reminder', strpos($nlog, '[PPP_ISOLIR]') !== false && strpos($nlog, 'telat') !== false && strpos($nlog, '[PPP_DUE_SOON]') !== false, $nlog);
+    list($code) = $runIso();
+    check('due-soon reminder at most once a day', substr_count((string)file_get_contents("$app/logs/notif.log"), '[PPP_DUE_SOON]') === 1);
+    list($code, $out) = $runIso('--session=rt2 --verbose');
+    check('router without automatic isolation is skipped', $code === 0 && strpos($out, 'disabled') !== false, $out);
+    proc_terminate($mp);
+    proc_close($mp);
+    usleep(200000);
+    list($code, $out) = $runIso('--verbose');
+    check('unreachable router -> exit 1', $code === 1 && strpos($out, 'not reachable') !== false, "code=$code $out");
     exec('rm -rf ' . escapeshellarg($app));
 }
 

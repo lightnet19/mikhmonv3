@@ -24,6 +24,9 @@ include/.key.php
 # Notification config runtime (ditulis otomatis oleh UI, berisi token/key asli — JANGAN di-commit)
 include/notif_config.php
 
+# PPP module settings (written by ppp/isolir.php)
+include/ppp_config.php
+
 # Test results
 test/results/
 
