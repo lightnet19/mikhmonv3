@@ -50,6 +50,23 @@
 > pengaturan notifikasi dari halaman **Settings > Notifications**.
 > Tidak perlu dibuat manual — halaman ini sudah handle fresh install.
 
+#### Monitoring NOC otomatis (cron)
+Alert router mati/hidup kembali, CPU tinggi, dan memori tinggi (Telegram/WhatsApp, diatur di **Settings > Notifications**)
+dikirim oleh `tools/noc-check.php`, jadi tetap jalan walau halaman NOC tidak dibuka.
+
+Linux (jalankan sebagai user web server agar bisa menulis ke `logs/`), cek tiap menit:
+```bash
+sudo crontab -u www-data -e
+```
+lalu tambahkan baris:
+```
+* * * * * php /var/www/mikhmon/tools/noc-check.php >/dev/null 2>&1
+```
+Windows (XAMPP): Task Scheduler → program `C:\xampp\php\php.exe`, argumen `C:\xampp\htdocs\mikhmon\tools\noc-check.php`, ulangi tiap 1 menit.
+
+Cek manual: `php tools/noc-check.php --verbose` (opsi: `--session=NAMA`, `--timeout=DETIK`).
+Alert dikirim sekali per perubahan status; alert CPU/memori dibatasi sekali per 5 menit per router.
+
 #### Menjalankan tes otomatis
 ```bash
 php test/run.php
