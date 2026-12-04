@@ -63,7 +63,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $result = ppp_isolir_check($API, $pppset, $today, true);
         $resultTitle = ppp_t('preview');
     } elseif (isset($_POST['apply_redirect'])) {
-        $errs = ppp_redirect_apply($API, $pppset);
+        $owned = false;
+        $errs = ppp_redirect_apply($API, $pppset, $owned);
+        if ($owned !== $pppset['proxy_owned']) {
+            ppp_config_save_router($session, array('proxy_owned' => $owned ? '1' : ''));
+        }
         if (!$errs) {
             write_audit_log($_SESSION['mikhmon'], 'PPP_REDIRECT_APPLY', 'Installed isolation redirect rules on ' . preg_replace('/[^A-Za-z0-9._-]/', '?', $session));
             $okmsg = ppp_t('done');
@@ -71,7 +75,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = implode(' | ', $errs);
         }
     } elseif (isset($_POST['remove_redirect'])) {
-        $n = ppp_redirect_remove($API);
+        $n = ppp_redirect_remove($API, $pppset['proxy_owned']);
+        if ($pppset['proxy_owned']) {
+            ppp_config_save_router($session, array('proxy_owned' => ''));
+        }
         write_audit_log($_SESSION['mikhmon'], 'PPP_REDIRECT_REMOVE', "Removed $n isolation redirect rules on " . preg_replace('/[^A-Za-z0-9._-]/', '?', $session));
         $okmsg = ppp_t('done') . " ($n)";
     } elseif (isset($_POST['run_now'])) {

@@ -205,6 +205,60 @@ check('refused connection gives up in < 3 s (was 15 s)', isset($j['one']) && $j[
 check('CLI does not use the offline cache (cron always checks)', isset($j['flag']) && $j['flag'] === false);
 check('NOC check disables the offline cache (no false alerts from the dashboard)', strpos((string)file_get_contents(__DIR__ . '/../lib/noc.php'), '$API->offlineCacheSeconds = 0;') !== false);
 
+// ---------------------------------------------------------------- binary API
+echo "\nBinary API client vs mock RouterOS (port 8728 protocol)\n";
+$bstate = tempnam(sys_get_temp_dir(), 'mkbin');
+file_put_contents($bstate, json_encode(array(
+    'system/resource' => array('version' => '6.49.10', 'cpu-load' => '3'),
+    'ip/hotspot/user' => array(
+        array('.id' => '*1', 'name' => 'alice', 'password' => 'p=w=x', 'profile' => 'default', 'comment' => 'vc-1 [mk:due=2026-12-31]', 'uptime' => '0s', 'disabled' => 'false'),
+        array('.id' => '*2', 'name' => 'bob', 'password' => 'b', 'profile' => '1jam', 'comment' => 'vc-1', 'uptime' => '1h', 'disabled' => 'false'),
+    ),
+)));
+$bport = 22000 + mt_rand(0, 999);
+$bproc = proc_open('exec ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/mock_routeros_binary.php') . ' ' . $bport . ' ' . escapeshellarg($bstate),
+    array(array('pipe', 'r'), array('file', '/dev/null', 'w'), array('file', '/dev/null', 'w')), $pp);
+for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $bport); $i++) {
+    usleep(100000);
+}
+$saveMode = array($GLOBALS['api_mode'] ?? null, $GLOBALS['rest_port'] ?? null, $GLOBALS['rest_ssl'] ?? null);
+$GLOBALS['api_mode'] = 'binary';
+$BB = new RouterosAPI();
+check('binary: wrong password fails', !$BB->connect('127.0.0.1:' . $bport, 'admin', 'nope'));
+$BB = new RouterosAPI();
+check('binary: connect with ip:port', $BB->connect('127.0.0.1:' . $bport, 'admin', 'secret'));
+$r = $BB->comm('/ip/hotspot/user/print', array('?name' => 'alice'));
+check('binary: values containing "=" are not cut', ($r[0]['password'] ?? '') === 'p=w=x' && ($r[0]['comment'] ?? '') === 'vc-1 [mk:due=2026-12-31]', json_encode($r));
+check('binary: count-only', $BB->comm('/ip/hotspot/user/print', array('count-only' => '')) === '2');
+check('binary: duration query (?uptime=00:00:00)', count($BB->comm('/ip/hotspot/user/print', array('?comment' => 'vc-1', '?uptime' => '00:00:00'))) === 0
+    && count($BB->comm('/ip/hotspot/user/print', array('?uptime' => '0s'))) === 1);
+$nid = $BB->comm('/ip/hotspot/user/add', array('name' => 'carol', 'comment' => 'x=y'));
+check('binary: add returns new id', is_string($nid) && $nid[0] === '*', var_export($nid, true));
+check('binary: add error -> !trap', isset($BB->comm('/queue/simple/add', array('name' => ''))['!trap'][0]['message']));
+$BB->comm('/ip/hotspot/user/set', array('.id' => '*1', 'disabled' => 'yes'));
+check('binary: set', ($BB->comm('/ip/hotspot/user/print', array('?.id' => '*1'))[0]['disabled'] ?? '') === 'true');
+$BB->write('/ip/hotspot/user/print', false);
+$BB->write('?profile=1jam');
+check('binary: write()/read()', count($BB->read()) === 1);
+$BB->comm('/ip/hotspot/user/remove', array('.id' => '*2'));
+check('binary: remove', count($BB->comm('/ip/hotspot/user/print')) === 2);
+// PPP isolation through the binary API keeps the comment tag intact
+require_once __DIR__ . '/../lib/ppp.php';
+$BB->comm('/ppp/secret/add', array('name' => 'dina', 'profile' => 'paket5M', 'comment' => ppp_build_comment('Dina Blok A', '2026-11-01')));
+$bset = array('isolir_mode' => 'profile', 'isolir_profile' => 'isolir', 'grace_days' => 0, 'reminder_days' => 0) + ppp_default_router_settings();
+$br = ppp_isolir_check($BB, $bset, '2026-12-10', false);
+$dina = $BB->comm('/ppp/secret/print', array('?name' => 'dina'))[0];
+$dt = ppp_parse_comment($dina['comment']);
+check('binary: PPP isolate keeps due date + text', $br['isolated'] === array('dina') && $dina['profile'] === 'isolir' && $dt['due'] === '2026-11-01' && $dt['text'] === 'Dina Blok A' && $dt['orig'] === 'paket5M', $dina['comment']);
+list($nd) = ppp_extend($BB, $dina, 1, '2026-12-10');
+$dina = $BB->comm('/ppp/secret/print', array('?name' => 'dina'))[0];
+check('binary: PPP extend restores profile', $dina['profile'] === 'paket5M' && ppp_parse_comment($dina['comment'])['due'] === '2027-01-10');
+$BB->disconnect();
+list($GLOBALS['api_mode'], $GLOBALS['rest_port'], $GLOBALS['rest_ssl']) = $saveMode;
+proc_terminate($bproc);
+proc_close($bproc);
+@unlink($bstate);
+
 // ---------------------------------------------------------------- PPP module
 echo "\nPPP module (lib/ppp.php)\n";
 require_once __DIR__ . '/../lib/ppp.php';
@@ -309,7 +363,9 @@ if (extension_loaded('curl')) {
     $P->comm('/ip/firewall/filter/add', array('chain' => 'forward', 'action' => 'fasttrack-connection', 'comment' => 'admin-1'));
     $P->comm('/ip/firewall/filter/add', array('chain' => 'input', 'action' => 'drop', 'comment' => 'admin-2'));
     $P->comm('/ip/firewall/nat/add', array('chain' => 'srcnat', 'action' => 'masquerade', 'comment' => 'admin-nat'));
-    check('apply redirect: no errors', ppp_redirect_apply($P, $rset) === array());
+    $owned = null;
+    check('apply redirect: no errors', ppp_redirect_apply($P, $rset, $owned) === array());
+    check('apply reports that Mikhmon switched the proxy on', $owned === true);
     $filters = $P->comm('/ip/firewall/filter/print');
     $order = array_map(function ($r) { return ($r['comment'] ?? '') . ':' . ($r['chain'] ?? '') . ':' . ($r['action'] ?? ''); }, $filters);
     check('filter rules placed above admin rules, in order', count($filters) === 9
@@ -344,6 +400,16 @@ if (extension_loaded('curl')) {
     $order = array_map(function ($r) { return $r['comment'] ?? ''; }, $P->comm('/ip/firewall/filter/print'));
     check('dynamic rule stays first, ours next, admin rules last', $order[0] === 'special dummy rule' && $order[1] === 'mikhmon-isolir' && $order[7] === 'mikhmon-isolir'
         && $order[8] === 'admin-1' && $order[9] === 'admin-2', implode(' | ', $order));
+    // install -> remove -> install again (the proxy Mikhmon switched on must not count as "in use")
+    $ownedSet = array('proxy_owned' => true) + $rset;
+    ppp_redirect_remove($P);                                  // rules gone, proxy still on
+    check('re-install after remove when the proxy is ours', ppp_redirect_apply($P, $ownedSet) === array());
+    ppp_redirect_remove($P, true);
+    $px = $P->comm('/ip/proxy/print');
+    check('remove with proxy owned switches the proxy off', in_array($px[0]['enabled'] ?? '', array('no', 'false'), true));
+    $o2 = null;
+    check('install again from a clean router', ppp_redirect_apply($P, $rset, $o2) === array() && $o2 === true);
+    ppp_redirect_remove($P, true);
 
     proc_terminate($pproc);
     proc_close($pproc);

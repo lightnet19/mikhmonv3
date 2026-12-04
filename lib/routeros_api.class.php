@@ -269,11 +269,17 @@ class RouterosBinaryAPI
                     }
                 } elseif ($x != '!done') {
                     $MATCHES = array();
-                    if (preg_match_all('/[^=]+/i', $x, $MATCHES)) {
-                        if ($MATCHES[0][0] == 'ret') {
-                            $singlevalue = $MATCHES[0][1];
+                    // "=name=value": split at the second "=" only, values may contain "="
+                    // (comments, passwords, scripts). The old regex cut them at the first "=".
+                    $word = (strlen($x) > 0 && $x[0] === '=') ? substr($x, 1) : $x;
+                    $pos = strpos($word, '=');
+                    $key = $pos === false ? $word : substr($word, 0, $pos);
+                    if ($key !== '') {
+                        $val = $pos === false ? '' : substr($word, $pos + 1);
+                        if ($key == 'ret') {
+                            $singlevalue = $val;
                         }
-                        $CURRENT[$MATCHES[0][0]] = (isset($MATCHES[0][1]) ? $MATCHES[0][1] : '');
+                        $CURRENT[$key] = $val;
                     }
                 }
             }
@@ -311,11 +317,17 @@ class RouterosBinaryAPI
                     }
                 } elseif ($x != '!done') {
                     $MATCHES = array();
-                    if (preg_match_all('/[^=]+/i', $x, $MATCHES)) {
-                        if ($MATCHES[0][0] == 'ret') {
-                            $singlevalue = $MATCHES[0][1];
+                    // "=name=value": split at the second "=" only, values may contain "="
+                    // (comments, passwords, scripts). The old regex cut them at the first "=".
+                    $word = (strlen($x) > 0 && $x[0] === '=') ? substr($x, 1) : $x;
+                    $pos = strpos($word, '=');
+                    $key = $pos === false ? $word : substr($word, 0, $pos);
+                    if ($key !== '') {
+                        $val = $pos === false ? '' : substr($word, $pos + 1);
+                        if ($key == 'ret') {
+                            $singlevalue = $val;
                         }
-                        $CURRENT[$MATCHES[0][0]] = (isset($MATCHES[0][1]) ? $MATCHES[0][1] : '');
+                        $CURRENT[$key] = $val;
                     }
                 }
             }

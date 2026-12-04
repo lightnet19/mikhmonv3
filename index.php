@@ -532,8 +532,10 @@ elseif ($ppp == "edit-profile") {
 </div>
 </div>
 </div>
-<script src="https://code.highcharts.com/8.2.0/highcharts.js"></script>
+<?php if ($report != "resume-report") { // that page loads Highcharts itself, before its inline chart code ?>
+<script src="./js/highcharts/highcharts.js"></script>
 <script src="./js/highcharts/themes/hc.<?= $theme; ?>.js"></script>
+<?php } ?>
 <script src="./js/mikhmon-ui.<?= $theme; ?>.min.js"></script>
 <script src="./js/mikhmon.js?t=<?= str_replace(" ","_",date("Y-m-d H:i:s")); ?>"></script>
 

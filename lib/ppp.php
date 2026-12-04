@@ -208,6 +208,7 @@ function ppp_default_router_settings() {
         'server_ip'      => '',
         'page_url'       => '',
         'proxy_port'     => 8082,
+        'proxy_owned'    => false,   // web proxy was switched on by Mikhmon
     );
 }
 
@@ -252,6 +253,9 @@ function ppp_config_save_router($session, $input, $timezone = null) {
         if ($in($k)) {
             $cur[$k] = max($range[0], min($range[1], (int)$input[$k]));
         }
+    }
+    if ($in('proxy_owned')) {
+        $cur['proxy_owned'] = !empty($input['proxy_owned']);
     }
     if ($in('isp_name')) {
         $cur['isp_name'] = ppp_clean_text($input['isp_name'], 80);
@@ -693,8 +697,12 @@ function ppp_redirect_script($settings, $rosMajor) {
 /**
  * Remove every rule created by Mikhmon (the web proxy itself is left as it is).
  */
-function ppp_redirect_remove($API) {
+function ppp_redirect_remove($API, $disableProxy = false) {
     $n = 0;
+    if ($disableProxy) {
+        // only when Mikhmon switched the proxy on (settings 'proxy_owned')
+        $API->comm('/ip/proxy/set', array('enabled' => 'no'));
+    }
     foreach (array('/ip/proxy/access', '/ip/firewall/nat', '/ip/firewall/filter') as $menu) {
         foreach ((array)$API->comm($menu . '/print', array('?comment' => PPP_RULE_TAG)) as $r) {
             if (isset($r['.id'])) {
@@ -726,7 +734,8 @@ function ppp_redirect_status($API) {
  * Install (or re-install) the redirect rules at the top of their lists.
  * Returns a list of error messages (empty on success).
  */
-function ppp_redirect_apply($API, $settings) {
+function ppp_redirect_apply($API, $settings, &$proxyOwned = null) {
+    $proxyOwned = !empty($settings['proxy_owned']);
     $problem = ppp_redirect_problem($settings);
     if ($problem !== null) {
         return array($problem);
@@ -742,7 +751,7 @@ function ppp_redirect_apply($API, $settings) {
     $ours = count(array_filter((array)$API->comm('/ip/proxy/access/print', array('?comment' => PPP_RULE_TAG)), function ($r) {
         return isset($r['.id']);
     })) > 0;
-    if ($enabled && !$ours) {
+    if ($enabled && !$ours && !$proxyOwned) {
         return array(sprintf(ppp_t('proxy_in_use'), (int)($px[0]['port'] ?? 0)));
     }
     ppp_redirect_remove($API);
@@ -754,6 +763,7 @@ function ppp_redirect_apply($API, $settings) {
         if ($err !== null) {
             return array('/ip proxy: ' . $err);
         }
+        $proxyOwned = true;
     }
 
     foreach (ppp_redirect_rules($settings, $major, $port) as $menu => $rules) {

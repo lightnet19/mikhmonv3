@@ -25,6 +25,28 @@ file_put_contents($logFile, $method . ' ' . $uri . ' ' . $body . "\n", FILE_APPE
 
 header('Content-Type: application/json');
 
+// RouterOS compares durations by value: "00:00:00" == "0s", "01:00:00" == "1h"
+function mock_duration($v) {
+    if (preg_match('/^(\d+):(\d{2}):(\d{2})$/', $v, $m)) {
+        return $m[1] * 3600 + $m[2] * 60 + $m[3];
+    }
+    if ($v !== '' && preg_match('/^(?:(\d+)w)?(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/', $v, $m)) {
+        return (int)($m[1] ?? 0) * 604800 + (int)($m[2] ?? 0) * 86400 + (int)($m[3] ?? 0) * 3600 + (int)($m[4] ?? 0) * 60 + (int)($m[5] ?? 0);
+    }
+    return null;
+}
+
+function mock_equal($a, $b) {
+    $a = (string)$a;
+    $b = (string)$b;
+    if ($a === $b) {
+        return true;
+    }
+    $da = mock_duration($a);
+    $db = mock_duration($b);
+    return $da !== null && $db !== null && $da === $db;
+}
+
 function out($code, $data = null) {
     http_response_code($code);
     if ($data !== null) {
@@ -99,7 +121,7 @@ switch ($method) {
         foreach ($data as $row) {
             $ok = true;
             foreach ($filters as $k => $v) {
-                if ((string)($row[$k] ?? '') !== (string)$v) {
+                if (!mock_equal($row[$k] ?? '', $v)) {
                     $ok = false;
                     break;
                 }
@@ -116,6 +138,14 @@ switch ($method) {
         }
         $state['__seq'] = ($state['__seq'] ?? 100) + 1;
         $row = array('.id' => '*' . strtoupper(dechex($state['__seq']))) + array_map('strval', $input);
+        // read-only counters RouterOS adds to new items
+        $defaults = array(
+            'ip/hotspot/user' => array('uptime' => '0s', 'bytes-in' => '0', 'bytes-out' => '0', 'packets-in' => '0', 'packets-out' => '0', 'disabled' => 'false'),
+            'ppp/secret' => array('disabled' => 'false'),
+        );
+        if (isset($defaults[$menu])) {
+            $row += $defaults[$menu];
+        }
         $state[$menu][] = $row;
         $save();
         out(201, $row);
