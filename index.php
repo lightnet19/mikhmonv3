@@ -532,7 +532,11 @@ elseif ($ppp == "edit-profile") {
 </div>
 </div>
 </div>
-<?php if ($report != "resume-report") { // that page loads Highcharts itself, before its inline chart code ?>
+<?php
+// Skip Highcharts when the resume report loads it itself, and for AJAX loads of action URLs
+// (loadpage() injects the whole page into #temp: a second copy throws Highcharts error #16)
+$isAjax = strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest';
+if ($report != "resume-report" && !$isAjax) { ?>
 <script src="./js/highcharts/highcharts.js"></script>
 <script src="./js/highcharts/themes/hc.<?= $theme; ?>.js"></script>
 <?php } ?>
