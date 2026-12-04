@@ -22,8 +22,8 @@ if (!isset($_SESSION["mikhmon"])) {
 	header("Location:../admin.php?id=login");
 } else {
 
-	$idhr = $_GET['idhr'];
-	$idbl = $_GET['idbl'];
+	$idhr = preg_replace('/[^A-Za-z0-9\/]/', '', (string)($_GET['idhr'] ?? ''));
+	$idbl = preg_replace('/[^A-Za-z0-9\/]/', '', (string)($_GET['idbl'] ?? ''));
 	$idbl2 = explode("/",$idhr)[0].explode("/",$idhr)[2];
 	if ($idhr != ""){
 		$_SESSION['report'] = "&idhr=".$idhr;
@@ -34,7 +34,7 @@ if (!isset($_SESSION["mikhmon"])) {
 	}
 	$_SESSION['idbl'] = $idbl;
 	$remdata = ($_POST['remdata']);
-	$prefix = $_GET['prefix'];
+	$prefix = preg_replace('/[^A-Za-z0-9._ -]/', '', (string)($_GET['prefix'] ?? ''));
 	
 
 	$gettimezone = $API->comm("/system/clock/print");

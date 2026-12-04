@@ -1,0 +1,194 @@
+<?php
+/**
+ * MIKHMON automated tests (no dependencies).
+ *
+ *   php test/run.php
+ *
+ * - lib/security.php helpers (config escaping, validation, admin password, CSRF helpers)
+ * - RouterOS REST client (lib/routeros_rest_api.class.php) against test/mock_routeros_rest.php
+ * Exit code 0 = all tests passed.
+ */
+
+if (php_sapi_name() !== 'cli') {
+    http_response_code(403);
+    die('CLI only.');
+}
+
+$_SERVER['REQUEST_URI'] = '';
+require_once __DIR__ . '/../lib/security.php';
+
+$pass = 0;
+$fail = 0;
+function check($name, $cond, $detail = '') {
+    global $pass, $fail;
+    if ($cond) {
+        $pass++;
+        echo "  ok   $name\n";
+    } else {
+        $fail++;
+        echo "  FAIL $name" . ($detail !== '' ? "  — $detail" : '') . "\n";
+    }
+}
+
+// ---------------------------------------------------------------- security.php
+echo "security.php\n";
+
+foreach (array("biasa", "O'Neil", 'back\\slash', "a'.system('id').'b", "\\'", "multi\nline") as $v) {
+    $code = '<?php return \'' . cfg_escape($v) . '\';';
+    $tmp = tempnam(sys_get_temp_dir(), 'mk');
+    file_put_contents($tmp, $code);
+    $back = include $tmp;
+    unlink($tmp);
+    check('cfg_escape round-trip ' . json_encode($v), $back === str_replace(array("\r", "\n"), '', $v), var_export($back, true));
+}
+
+check('session name valid: kafe-1', is_valid_session_name('kafe-1'));
+check('session name valid: new-1234', is_valid_session_name('new-1234'));
+check('session name invalid: quote', !is_valid_session_name("a'b"));
+check('session name invalid: space', !is_valid_session_name('a b'));
+check('session name invalid: mikhmon', !is_valid_session_name('mikhmon'));
+check('session name invalid: array', !is_valid_session_name(array('x')));
+check('admin username invalid: quote', !is_valid_admin_username("x'y"));
+
+$hash = admin_password_hash('RahasiaKuat#1');
+check('admin hash prefix', strncmp($hash, 'hash:', 5) === 0);
+$r = admin_verify_password('RahasiaKuat#1', $hash);
+check('admin hash verify ok', $r['ok'] && !$r['rehash']);
+$r = admin_verify_password('salah', $hash);
+check('admin hash verify wrong', !$r['ok']);
+check('admin empty stored -> not set', !admin_password_is_set(''));
+$r = admin_verify_password('', '');
+check('admin empty password never ok', !$r['ok']);
+// legacy XOR value of "1234" (upstream default)
+$xor = '';
+foreach (str_split('1234') as $i => $c) {
+    $xor .= chr(ord($c) + ord(substr('128', ($i % 3) - 1, 1)));
+}
+$r = admin_verify_password('1234', base64_encode($xor));
+check('legacy XOR verify + rehash', $r['ok'] && $r['rehash']);
+$r = admin_verify_password('1234', 'openssl:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
+check('undecryptable value refused', !$r['ok']);
+
+$raw = 'a\'"</script>&\\';
+$enc = js_str($raw);
+check('js_str escapes quotes/tags', strpbrk($enc, "'\"<>&") === false && json_decode('"' . $enc . '"') === $raw, $enc);
+check('h escapes', h("<a href='x'>&") === '&lt;a href=&#039;x&#039;&gt;&amp;');
+
+$_SERVER['HTTP_HOST'] = 'mikhmon.local';
+$_SERVER['HTTP_SEC_FETCH_SITE'] = 'cross-site';
+check('fetch-metadata cross-site blocked', !request_is_same_origin());
+$_SERVER['HTTP_SEC_FETCH_SITE'] = 'same-origin';
+check('fetch-metadata same-origin allowed', request_is_same_origin());
+$_SERVER['HTTP_SEC_FETCH_SITE'] = 'same-site';
+check('fetch-metadata same-site blocked', !request_is_same_origin());
+unset($_SERVER['HTTP_SEC_FETCH_SITE']);
+$_SERVER['HTTP_REFERER'] = 'http://evil.example/x';
+check('referer other host blocked', !request_is_same_origin());
+$_SERVER['HTTP_REFERER'] = 'http://mikhmon.local/index.php';
+check('referer same host allowed', request_is_same_origin());
+unset($_SERVER['HTTP_REFERER']);
+check('no headers blocked', !request_is_same_origin());
+$_GET = array('remove-hotspot-user' => '*1', 'session' => 'x');
+check('action param detected', request_has_action_params());
+$_GET = array('hotspot' => 'users', 'session' => 'x');
+check('navigation is not an action', !request_has_action_params());
+$_GET = array();
+
+// A page that loads the API class *before* security.php must still decrypt
+// sodium/openssl router passwords (previously a legacy XOR decrypt() won).
+$enc = encrypt('RouterPass#9');
+$php = escapeshellarg(PHP_BINARY);
+$code = '$_SERVER["REQUEST_URI"]=""; require ' . var_export(__DIR__ . '/../lib/routeros_api.class.php', true) . '; echo decrypt(' . var_export($enc, true) . ');';
+$outp = shell_exec($php . ' -r ' . escapeshellarg($code) . ' 2>/dev/null');
+check('decrypt() correct when API class is loaded first', $outp === 'RouterPass#9', var_export($outp, true));
+
+// ---------------------------------------------------------------- REST client
+echo "\nREST client vs mock RouterOS\n";
+if (!extension_loaded('curl')) {
+    echo "  skip (curl extension missing)\n";
+} else {
+    $state = tempnam(sys_get_temp_dir(), 'mkstate');
+    file_put_contents($state, json_encode(array(
+        'system/resource' => array('uptime' => '1d', 'cpu-load' => '5', 'version' => '7.15'),
+        'ip/hotspot/user' => array(
+            array('.id' => '*1', 'name' => 'alice', 'profile' => 'default', 'disabled' => 'false', 'comment' => 'vc-1'),
+            array('.id' => '*2', 'name' => 'bob', 'profile' => '1jam', 'disabled' => 'false', 'comment' => 'vc-1'),
+        ),
+    )));
+    @unlink($state . '.requests.log');
+    $port = 18000 + mt_rand(0, 999);
+    $cmd = escapeshellarg(PHP_BINARY) . ' -S 127.0.0.1:' . $port . ' ' . escapeshellarg(__DIR__ . '/mock_routeros_rest.php');
+    $proc = proc_open($cmd, array(array('pipe', 'r'), array('file', '/dev/null', 'w'), array('file', '/dev/null', 'w')), $pipes, null, array('MOCK_STATE' => $state) + getenv());
+    for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) {
+        usleep(100000);
+    }
+
+    $GLOBALS['api_mode'] = 'rest';
+    $GLOBALS['rest_port'] = $port;
+    $GLOBALS['rest_ssl'] = 0;
+    require_once __DIR__ . '/../lib/routeros_api.class.php';
+
+    $bad = new RouterosAPI();
+    check('connect with wrong password fails', !$bad->connect('127.0.0.1', 'admin', 'wrong'));
+
+    $API = new RouterosAPI();
+    check('connect ok', $API->connect('127.0.0.1:8728', 'admin', 'secret'), 'host:port style IP must work');
+
+    $all = $API->comm('/ip/hotspot/user/print');
+    check('print list', is_array($all) && count($all) === 2);
+    $one = $API->comm('/ip/hotspot/user/print', array('?name' => 'bob'));
+    check('print ?name filter', count($one) === 1 && $one[0]['.id'] === '*2');
+    $byId = $API->comm('/ip/hotspot/user/print', array('?.id' => '*1'));
+    check('print ?.id filter', count($byId) === 1 && $byId[0]['name'] === 'alice');
+    check('print count-only', $API->comm('/ip/hotspot/user/print', array('count-only' => '')) === '2');
+    $res = $API->comm('/system/resource/print');
+    check('print singleton wrapped', isset($res[0]['version']) && $res[0]['version'] === '7.15');
+
+    $newId = $API->comm('/ip/hotspot/user/add', array('name' => 'carol', 'profile' => 'default', 'password' => 'x'));
+    check('add returns new .id (PUT)', is_string($newId) && $newId !== '' && $newId[0] === '*', var_export($newId, true));
+    $trap = $API->comm('/queue/simple/add', array('name' => '', 'target' => '10.0.0.1'));
+    check('add error -> !trap', isset($trap['!trap'][0]['message']), json_encode($trap));
+
+    $API->comm('/ip/hotspot/user/set', array('.id' => '*1', 'disabled' => 'yes'));
+    $a = $API->comm('/ip/hotspot/user/print', array('?.id' => '*1'));
+    check('set via PATCH /<id>', ($a[0]['disabled'] ?? '') === 'yes');
+
+    $API->comm('/ip/hotspot/user/remove', array('.id' => '*2'));
+    check('remove via DELETE /<id>', count($API->comm('/ip/hotspot/user/print', array('?name' => 'bob'))) === 0);
+    check('remove with empty id is a no-op', $API->comm('/system/script/remove', array('.id' => '')) === array());
+
+    $API->comm('/ip/hotspot/user/reset-counters', array('.id' => '*1'));
+    $API->comm('/system/reboot');
+    $t = $API->comm('/interface/monitor-traffic', array('interface' => 'ether1', 'once' => ''));
+    check('command monitor-traffic', ($t[0]['rx-bits-per-second'] ?? '') === '1000');
+
+    // binary-style write()/read() used by the report pages
+    $API->comm('/system/script/add', array('name' => 'dec/04/2026-|-10:00:00-|-alice', 'source' => 'dec/04/2026', 'owner' => 'dec2026', 'comment' => 'mikhmon'));
+    $API->write('/system/script/print', false);
+    $API->write('?=source=dec/04/2026');
+    $rows = $API->read();
+    check('write()/read() ?=prop query', count($rows) === 1 && ($rows[0]['owner'] ?? '') === 'dec2026', json_encode($rows));
+    $API->write('/system/script/print', false);
+    $API->write('?owner=dec2026', false);
+    $API->write('=.proplist=.id');
+    $ids = $API->read();
+    check('write()/read() ?prop + =.proplist', count($ids) === 1);
+    $API->write('/system/script/remove', false);
+    $API->write('=.id=' . $ids[0]['.id']);
+    $API->read();
+    check('write()/read() remove', count($API->comm('/system/script/print')) === 0);
+
+    $log = file_get_contents($state . '.requests.log');
+    check('reset-counters sent as POST with .id', strpos($log, 'POST /rest/ip/hotspot/user/reset-counters {".id":"*1"}') !== false);
+    check('reboot sent as POST /rest/system/reboot', strpos($log, 'POST /rest/system/reboot') !== false);
+    check('add sent as PUT', strpos($log, 'PUT /rest/ip/hotspot/user {') !== false);
+    check('no request to /set or /remove without id', strpos($log, '/set ') === false && strpos($log, '/remove ') === false);
+
+    proc_terminate($proc);
+    proc_close($proc);
+    @unlink($state);
+    @unlink($state . '.requests.log');
+}
+
+echo "\n$pass passed, $fail failed\n";
+exit($fail === 0 ? 0 : 1);

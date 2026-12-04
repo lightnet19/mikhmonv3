@@ -9,10 +9,111 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 /**
+ * Session cookie hardening: HttpOnly + SameSite=Lax (+ Secure on HTTPS).
+ * Re-sends the session cookie with these flags; safe to call on every request.
+ */
+function harden_session_cookie() {
+    if (PHP_SAPI === 'cli' || session_status() !== PHP_SESSION_ACTIVE || headers_sent()) {
+        return;
+    }
+    $p = session_get_cookie_params();
+    $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    if (PHP_VERSION_ID >= 70300) {
+        setcookie(session_name(), session_id(), array(
+            'expires'  => $p['lifetime'] ? time() + $p['lifetime'] : 0,
+            'path'     => $p['path'] ?: '/',
+            'domain'   => $p['domain'],
+            'secure'   => $secure,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ));
+    } else {
+        setcookie(session_name(), session_id(), $p['lifetime'] ? time() + $p['lifetime'] : 0,
+            ($p['path'] ?: '/') . '; SameSite=Lax', $p['domain'], $secure, true);
+    }
+}
+harden_session_cookie();
+
+/**
+ * CSRF (Fetch Metadata / Origin check): true when the request was made by a
+ * page of this same site, or typed/bookmarked by the user (Sec-Fetch-Site: none).
+ * Older browsers without Sec-Fetch-Site fall back to Origin, then Referer.
+ */
+function request_is_same_origin() {
+    $site = isset($_SERVER['HTTP_SEC_FETCH_SITE']) ? strtolower($_SERVER['HTTP_SEC_FETCH_SITE']) : '';
+    if ($site !== '') {
+        return $site === 'same-origin' || $site === 'none';
+    }
+    $host = strtolower($_SERVER['HTTP_HOST'] ?? '');
+    foreach (array('HTTP_ORIGIN', 'HTTP_REFERER') as $hdr) {
+        if (!empty($_SERVER[$hdr]) && $_SERVER[$hdr] !== 'null') {
+            $u = parse_url($_SERVER[$hdr]);
+            if (!is_array($u) || empty($u['host'])) {
+                return false;
+            }
+            $origin = strtolower($u['host']) . (isset($u['port']) ? ':' . $u['port'] : '');
+            $hostNoPort = preg_replace('/:(80|443)$/', '', $host);
+            return $origin === $host || $origin === $hostNoPort;
+        }
+    }
+    return false;
+}
+
+/**
+ * True when the query string carries a state-changing action parameter
+ * (remove-*, enable-*, disable-*, reset-*, or one of $extra).
+ */
+function request_has_action_params($extra = array()) {
+    foreach (array_keys($_GET) as $k) {
+        if (preg_match('/^(remove|enable|disable|reset)(-|$)/', (string)$k) || in_array($k, $extra, true)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Stop the request with 403 unless it comes from this same site.
+ */
+function require_same_origin() {
+    if (request_is_same_origin()) {
+        return;
+    }
+    write_audit_log($_SESSION['mikhmon'] ?? 'system', 'CSRF_VIOLATION', 'Cross-site request blocked: ' . ($_SERVER['REQUEST_METHOD'] ?? '') . ' ' . substr((string)($_SERVER['REQUEST_URI'] ?? ''), 0, 200));
+    while (ob_get_level() > 0) {
+        @ob_end_clean();
+    }
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=UTF-8');
+    die("Error: permintaan ditolak karena tidak berasal dari halaman Mikhmon (proteksi CSRF).\nBuka Mikhmon langsung dari browser lalu ulangi aksi ini.");
+}
+
+/**
+ * Apply the CSRF origin check to every POST and to GET requests that carry
+ * an action parameter. Call once per entry point after the login check.
+ */
+function protect_state_changing_request($extraActionParams = array()) {
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET' || request_has_action_params($extraActionParams)) {
+        require_same_origin();
+    }
+}
+
+/**
  * HTML Escaping Helper (XSS Protection)
  */
 function h($string) {
-    return htmlspecialchars($string ?? '', ENT_QUOTES, 'UTF-8');
+    return htmlspecialchars((string)($string ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
+/**
+ * Escape a value for use inside a quoted JavaScript string ('...' or "..."),
+ * including when that JavaScript sits in an HTML attribute (onclick="...").
+ * Quotes, <, >, & and backslashes are emitted as \uXXXX / \\ escapes.
+ */
+function js_str($string) {
+    $json = json_encode((string)($string ?? ''), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE);
+    return $json === false ? '' : substr($json, 1, -1);
 }
 
 /**

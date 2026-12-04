@@ -22,6 +22,13 @@ $session = $_GET['session'];
 $uname = $_GET['name'];
 
 include_once('../include/config.php');
+
+// session must be an existing router key (blocks reflected XSS via ?session=)
+if (!is_string($session) || !isset($data[$session])) {
+  exit;
+}
+// connection settings incl. API mode (binary/REST), port and SSL
+include(__DIR__ . '/../include/readcfg.php');
 $iphost=explode('!',$data[$session][1])[1]; 
 $userhost=explode('@|@',$data[$session][2])[1];
 $passwdhost=explode('#|#',$data[$session][3])[1]; 
@@ -42,7 +49,7 @@ if($uname != ""){
 	if(substr($exp,3,1) == "/" && substr($exp,6,1) == "/"){
 		$exp = $exp;
 	}else{
-	$getname = $API->comm("/sys/sch/print", array("?name" => "$uname"));
+	$getname = $API->comm("/system/scheduler/print", array("?name" => "$uname"));
 	  $exp = $getname[0]['next-run'];
 	}
   
@@ -51,7 +58,7 @@ if($uname != ""){
 <!DOCTYPE html>
 <html>
 	<head>
-		<title>Voucher-<?= $hotspotname."-".$uname;?></title>
+		<title>Voucher-<?= h($hotspotname."-".$uname);?></title>
 		<meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
 		<meta http-equiv="pragma" content="no-cache" />
 		<style>
@@ -63,6 +70,6 @@ if($uname != ""){
 		</style>
 	</head>
 	<body>
-		<div style="padding:5px;" id="exp" ><?= $exp;?></div>	
+		<div style="padding:5px;" id="exp" ><?= h($exp);?></div>	
 	</body>
-</html>
+</html>

@@ -44,16 +44,19 @@ $themenum = array_search($gettheme, $mtheme);
 
 $getthemecolor = $theme_color[$themenum];
 
-if (empty($gettheme) || !isset($_SESSION['mikhmon'])) {  
+if (empty($gettheme) || !isset($_SESSION['mikhmon'])) {
 
 } else {
+    if (function_exists('require_same_origin')) {
+        require_same_origin();
+    }
     if (in_array($gettheme, $mtheme)) {
         include_once('./include/headhtml.php');
         $gen = '<?php $theme="' . $gettheme . '"; $themecolor="'.$getthemecolor.'";?>';
         $stheme = './include/theme.php';
         $handle = fopen($stheme, 'w') or die('Cannot open file:  ' . $stheme);
-        $data = $gen;
-        fwrite($handle, $data);
+        fwrite($handle, $gen);
+        fclose($handle);
         $_SESSION['theme'] = $gettheme;
         $_SESSION['themecolor'] = $getthemecolor;
         echo '<center><div style="padding-top:10%;"><i class="fa fa-circle-o-notch fa-spin" style="font-size:40px"></i></div><h3>Load '.htmlspecialchars($gettheme, ENT_QUOTES, 'UTF-8').' theme...</h3></center>';

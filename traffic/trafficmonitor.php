@@ -48,7 +48,7 @@ $(function() {
               <div class="card-body">
                 <div class="row">
                   <?php $getinterface = $API->comm("/interface/print");
-                  $interface = $getinterface[$iface - 1]['name'];
+                  $interface = $getinterface[(int)$iface - 1]['name'] ?? '';
                   $TotalReg = count($getinterface);
 
                   ?>

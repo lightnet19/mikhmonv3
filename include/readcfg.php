@@ -25,13 +25,13 @@ $passadm = isset($data['mikhmon'][2]) ? (string)(explode('>|>', $data['mikhmon']
 // Admin password ($passadm) is migrated to "hash:" (password_hash) on the
 // next successful login — see admin.php and admin_verify_password().
 
-if (!empty($session)) {
+if (!empty($session) && is_string($session) && isset($data[$session])) {
     $iphost = explode('!', $data[$session][1])[1];
     $userhost = explode('@|@', $data[$session][2])[1];
     $passwdhost = explode('#|#', $data[$session][3])[1];
     
     // Soft migration for session password ($passwdhost)
-    if ($passwdhost !== '' && strncmp($passwdhost, 'sodium:', 7) !== 0 && strncmp($passwdhost, 'openssl:', 8) !== 0) {
+    if (is_string($passwdhost) && $passwdhost !== '' && strncmp($passwdhost, 'sodium:', 7) !== 0 && strncmp($passwdhost, 'openssl:', 8) !== 0) {
         $decrypted = decrypt($passwdhost);
         $new_encrypted = encrypt($decrypted);
         $configFile = __DIR__ . '/config.php';

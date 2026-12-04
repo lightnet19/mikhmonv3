@@ -18,6 +18,7 @@
 session_start();
 // hide all error
 error_reporting(0);
+require_once('./lib/security.php');
 
 ob_start("ob_gzhandler");
 
@@ -64,6 +65,18 @@ require_once('./lib/security.php');
 ensure_config_exists();
 include('./include/config.php');
 include('./include/readcfg.php');
+
+// CSRF: POST requests, actions in the query string, and destructive ids must come from this site
+protect_state_changing_request(array('router', 'ajax'));
+if (in_array($id, array('remove-session', 'remove-logo', 'reboot', 'shutdown'), true)) {
+  require_same_origin();
+}
+
+// session must be an existing router key (blocks reflected XSS via ?session=)
+if (isset($_GET['session']) && (!is_string($session) || ($session !== '' && (!isset($data[$session]) || $session === 'mikhmon')))) {
+  echo "<script>window.location='./admin.php?id=sessions'</script>";
+  exit;
+}
 
 include_once('./lib/routeros_api.class.php');
 include_once('./lib/formatbytesbites.php');
