@@ -36,14 +36,15 @@ function harden_session_cookie() {
 harden_session_cookie();
 
 /**
- * CSRF (Fetch Metadata / Origin check): true when the request was made by a
- * page of this same site, or typed/bookmarked by the user (Sec-Fetch-Site: none).
- * Older browsers without Sec-Fetch-Site fall back to Origin, then Referer.
+ * CSRF (Fetch Metadata / Origin check): true only when the request was made by a
+ * page of this same site. "Sec-Fetch-Site: none" is NOT accepted: browsers also
+ * send it for links opened from other apps (chat, e-mail), which would let a
+ * crafted link trigger an action. Older browsers fall back to Origin, then Referer.
  */
 function request_is_same_origin() {
     $site = isset($_SERVER['HTTP_SEC_FETCH_SITE']) ? strtolower($_SERVER['HTTP_SEC_FETCH_SITE']) : '';
     if ($site !== '') {
-        return $site === 'same-origin' || $site === 'none';
+        return $site === 'same-origin';
     }
     $host = strtolower($_SERVER['HTTP_HOST'] ?? '');
     foreach (array('HTTP_ORIGIN', 'HTTP_REFERER') as $hdr) {
@@ -195,6 +196,19 @@ function cfg_escape($value) {
 }
 
 /**
+ * Call after writing a PHP file that is include()d later (config.php, theme.php, ...).
+ * With OPcache (revalidate_freq, default 2 s) the next request could otherwise
+ * still execute the old version, e.g. right after "Add Router" or saving settings.
+ */
+function php_file_written($path) {
+    clearstatcache(true, $path);
+    if (function_exists('opcache_invalidate')) {
+        $real = realpath($path);
+        @opcache_invalidate($real !== false ? $real : $path, true);
+    }
+}
+
+/**
  * Create include/config.php from the template when it does not exist yet
  * (fresh clone). The template has no admin password, so login stays disabled
  * until the password is set with tools/set-admin-password.php.
@@ -204,6 +218,7 @@ function ensure_config_exists() {
     $template = __DIR__ . '/../include/config.php.example';
     if (!file_exists($configFile) && file_exists($template)) {
         @copy($template, $configFile);
+        php_file_written($configFile);
     }
 }
 
@@ -282,7 +297,9 @@ function config_update_admin($username = null, $storedPassword = null) {
         $pass = cfg_escape($storedPassword !== null ? $storedPassword : '');
         $content = rtrim($content) . "\n\$data['mikhmon'] = array ('1'=>'mikhmon<|<" . $user . "','mikhmon>|>" . $pass . "');\n";
     }
-    return file_put_contents($configFile, $content, LOCK_EX) !== false;
+    $ok = file_put_contents($configFile, $content, LOCK_EX) !== false;
+    php_file_written($configFile);
+    return $ok;
 }
 
 /**
@@ -313,6 +330,7 @@ function get_security_key() {
     $encodedKey = base64_encode($key);
     $content = "<?php\n// MIKHMON security key - DO NOT SHARE\n\$encryption_key = '$encodedKey';\n";
     file_put_contents($keyFile, $content, LOCK_EX);
+    php_file_written($keyFile);
     @chmod($keyFile, 0600);
     write_audit_log('system', 'KEY_GENERATED', 'include/.key.php was missing; a new key was generated. Router passwords encrypted with an old key must be re-entered.');
     return $key;

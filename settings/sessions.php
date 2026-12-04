@@ -46,6 +46,7 @@ if (!isset($_SESSION["mikhmon"])) {
       write_audit_log($_SESSION['mikhmon'] ?? 'admin', 'UPDATE_ADMIN_SETTINGS', 'Updated admin username/password');
 
       file_put_contents('./include/quickbt.php', '<?php $qrbt="' . $qrbt . '";?>', LOCK_EX);
+      php_file_written('./include/quickbt.php');
       echo "<script>window.location='./admin.php?id=sessions'</script>";
     }
   }

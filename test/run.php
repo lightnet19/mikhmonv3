@@ -79,6 +79,8 @@ $_SERVER['HTTP_SEC_FETCH_SITE'] = 'cross-site';
 check('fetch-metadata cross-site blocked', !request_is_same_origin());
 $_SERVER['HTTP_SEC_FETCH_SITE'] = 'same-origin';
 check('fetch-metadata same-origin allowed', request_is_same_origin());
+$_SERVER['HTTP_SEC_FETCH_SITE'] = 'none';
+check('fetch-metadata none (link from another app) blocked', !request_is_same_origin());
 $_SERVER['HTTP_SEC_FETCH_SITE'] = 'same-site';
 check('fetch-metadata same-site blocked', !request_is_same_origin());
 unset($_SERVER['HTTP_SEC_FETCH_SITE']);

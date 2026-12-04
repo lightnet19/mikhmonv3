@@ -99,6 +99,7 @@ if ($id == "login" || substr($url, -1) == "p") {
         $error = '<div style="width: 100%; padding:5px 0px 5px 0px; border-radius:5px;" class="bg-danger"><i class="fa fa-ban"></i> Alert!<br>Password admin belum diset atau tidak dapat dibaca.<br>Jalankan di server: <code>php tools/set-admin-password.php</code></div>';
       } elseif ($useradm !== '' && $user !== '' && hash_equals($useradm, $user) && $check['ok']) {
         session_regenerate_id(true);
+        harden_session_cookie(); // the regenerated cookie must keep HttpOnly/SameSite
         rate_limit_reset($ip);
         if ($check['rehash']) {
           config_update_admin(null, admin_password_hash($pass));
@@ -200,6 +201,7 @@ if ($id == "login" || substr($url, -1) == "p") {
       }
     }
     file_put_contents("./include/config.php", $out, LOCK_EX);
+    php_file_written("./include/config.php");
     write_audit_log($_SESSION['mikhmon'], 'REMOVE_SESSION', 'Removed router session: ' . preg_replace('/[^A-Za-z0-9._-]/', '?', $session));
   }
   echo "<script>window.location='./admin.php?id=sessions'</script>";

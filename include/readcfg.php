@@ -40,7 +40,8 @@ if (!empty($session) && is_string($session) && isset($data[$session])) {
             $old_str = $session . "#|#" . $passwdhost;
             $new_str = $session . "#|#" . $new_encrypted;
             $content = str_replace($old_str, $new_str, $content);
-            file_put_contents($configFile, $content);
+            file_put_contents($configFile, $content, LOCK_EX);
+            php_file_written($configFile);
             $passwdhost = $new_encrypted;
             $data[$session][3] = $session . '#|#' . $new_encrypted;
         }

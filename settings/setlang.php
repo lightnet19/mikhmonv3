@@ -37,6 +37,7 @@ if (empty($getlang) || !isset($_SESSION['mikhmon'])) {
         $handle = fopen($slang, 'w') or die('Cannot open file:  ' . $slang);
         fwrite($handle, $gen);
         fclose($handle);
+        if (function_exists('php_file_written')) { php_file_written($slang); }
         $_SESSION['lang'] = $getlang;
         echo '<center><div style="padding-top:10%;"><i class="fa fa-circle-o-notch fa-spin" style="font-size:40px"></i></div><h3>Load '.htmlspecialchars($getlang, ENT_QUOTES, 'UTF-8').' lang...</h3></center>';
         echo "<script>window.location=" . json_encode($url2, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) . "</script>";

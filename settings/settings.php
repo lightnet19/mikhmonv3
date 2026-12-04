@@ -38,6 +38,7 @@ if (!isset($_SESSION["mikhmon"])) {
     $content = file_get_contents("./include/config.php");
     $newcontent = str_replace((string)$search, (string)$replace, "$content");
     file_put_contents("./include/config.php", "$newcontent");
+    if (function_exists('php_file_written')) { php_file_written('./include/config.php'); }
     echo "<script>window.location='./admin.php?id=settings&session=" . $router . "'</script>";
   }
 
@@ -90,6 +91,7 @@ if (!isset($_SESSION["mikhmon"])) {
       }
       if ($updated) {
         file_put_contents($configFile, implode("", $lines), LOCK_EX);
+        if (function_exists('php_file_written')) { php_file_written($configFile); }
       }
     }
 

@@ -102,6 +102,8 @@ date_default_timezone_set($_SESSION['timezone']);
 		$handle = fopen($temp, 'w') or die('Cannot open file:  ' . $temp);
 		$data = $gen;
 		fwrite($handle, $data);
+		fclose($handle);
+		if (function_exists('php_file_written')) { php_file_written($temp); }
 
 		$a = array("1" => "", "", 1, 2, 2, 3, 3, 4);
 

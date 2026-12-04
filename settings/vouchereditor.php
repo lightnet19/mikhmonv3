@@ -61,6 +61,8 @@ if (isset($_POST['save'])) {
 	$data = ($_POST['editor']);
 
 	fwrite($handle, $data);
+	fclose($handle);
+	if (function_exists('php_file_written')) { php_file_written($template); }
 		
 		//header("Location:$url");
 }

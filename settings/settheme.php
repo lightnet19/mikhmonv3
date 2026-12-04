@@ -57,6 +57,7 @@ if (empty($gettheme) || !isset($_SESSION['mikhmon'])) {
         $handle = fopen($stheme, 'w') or die('Cannot open file:  ' . $stheme);
         fwrite($handle, $gen);
         fclose($handle);
+        if (function_exists('php_file_written')) { php_file_written($stheme); }
         $_SESSION['theme'] = $gettheme;
         $_SESSION['themecolor'] = $getthemecolor;
         echo '<center><div style="padding-top:10%;"><i class="fa fa-circle-o-notch fa-spin" style="font-size:40px"></i></div><h3>Load '.htmlspecialchars($gettheme, ENT_QUOTES, 'UTF-8').' theme...</h3></center>';
