@@ -297,6 +297,39 @@ if (extension_loaded('curl')) {
     $log = (string)@file_get_contents($pstate . '.requests.log');
     check('clearing a field sends unset', strpos($log, 'POST /rest/ppp/secret/unset {".id":"*S5","value-name":"remote-address"}') !== false);
 
+    // --- payment page redirect rules
+    $rset = array('isolir_mode' => 'profile', 'server_ip' => '192.168.88.10', 'page_url' => 'http://192.168.88.10/isolir/?session=rt1', 'proxy_port' => 8082) + ppp_default_router_settings();
+    check('redirect needs server IP and URL', ppp_redirect_problem(ppp_default_router_settings()) !== null && ppp_redirect_problem($rset) === null);
+    check('redirect needs profile mode', ppp_redirect_problem(array('isolir_mode' => 'disable') + $rset) !== null);
+    $scr = ppp_redirect_script($rset, 7);
+    check('script: v7 proxy redirect, escaped ?, NAT excludes server', strpos($scr, 'action=redirect action-data="http://192.168.88.10/isolir/\?session=rt1"') !== false
+        && strpos($scr, 'dst-address=!192.168.88.10 action=redirect to-ports=8082') !== false);
+    check('script: v6 uses deny + redirect-to', strpos(ppp_redirect_script($rset, 6), 'action=deny redirect-to=') !== false);
+    // existing admin rules that must stay below ours and untouched
+    $P->comm('/ip/firewall/filter/add', array('chain' => 'forward', 'action' => 'fasttrack-connection', 'comment' => 'admin-1'));
+    $P->comm('/ip/firewall/filter/add', array('chain' => 'input', 'action' => 'drop', 'comment' => 'admin-2'));
+    $P->comm('/ip/firewall/nat/add', array('chain' => 'srcnat', 'action' => 'masquerade', 'comment' => 'admin-nat'));
+    check('apply redirect: no errors', ppp_redirect_apply($P, $rset) === array());
+    $filters = $P->comm('/ip/firewall/filter/print');
+    $order = array_map(function ($r) { return ($r['comment'] ?? '') . ':' . ($r['chain'] ?? '') . ':' . ($r['action'] ?? ''); }, $filters);
+    check('filter rules placed above admin rules, in order', count($filters) === 9
+        && $order[0] === 'mikhmon-isolir:input:accept' && $order[1] === 'mikhmon-isolir:input:drop'
+        && $order[6] === 'mikhmon-isolir:forward:reject' && $order[7] === 'admin-1:forward:fasttrack-connection' && $order[8] === 'admin-2:input:drop', implode(' | ', $order));
+    $nat = $P->comm('/ip/firewall/nat/print');
+    check('NAT redirect above masquerade', ($nat[0]['comment'] ?? '') === 'mikhmon-isolir' && ($nat[0]['to-ports'] ?? '') === '8082' && ($nat[1]['comment'] ?? '') === 'admin-nat');
+    $px = $P->comm('/ip/proxy/print');
+    $acc = $P->comm('/ip/proxy/access/print');
+    check('web proxy enabled + redirect access rule', ($px[0]['enabled'] ?? '') === 'yes' && ($px[0]['port'] ?? '') === '8082' && ($acc[0]['action'] ?? '') === 'redirect' && ($acc[0]['action-data'] ?? '') === $rset['page_url']);
+    ppp_redirect_apply($P, $rset);
+    $st2 = ppp_redirect_status($P);
+    check('re-apply is idempotent (no duplicates)', $st2['/ip/firewall/filter'] === 7 && $st2['/ip/firewall/nat'] === 1 && $st2['/ip/proxy/access'] === 1, json_encode($st2));
+    // proxy already running on another port: reuse it
+    $P->comm('/ip/proxy/set', array('enabled' => 'true', 'port' => '3128'));
+    ppp_redirect_apply($P, $rset);
+    $nat = $P->comm('/ip/firewall/nat/print', array('?comment' => 'mikhmon-isolir'));
+    check('existing proxy port reused', ($nat[0]['to-ports'] ?? '') === '3128');
+    check('remove deletes only Mikhmon rules', ppp_redirect_remove($P) === 9 && count($P->comm('/ip/firewall/filter/print')) === 2 && count($P->comm('/ip/firewall/nat/print')) === 1);
+
     proc_terminate($pproc);
     proc_close($pproc);
     @unlink($pstate);

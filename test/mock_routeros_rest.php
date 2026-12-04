@@ -144,6 +144,31 @@ switch ($method) {
         $command = $id === null ? array_pop($segments) : $id;
         $menu = implode('/', $segments);
         $state['__commands'][] = array('menu' => $menu, 'command' => $command, 'args' => $input);
+        $isList = isset($state[$menu]) && is_array($state[$menu]) && (empty($state[$menu]) || array_keys($state[$menu]) === range(0, count($state[$menu]) - 1));
+        if ($command === 'set' && !$isList) {
+            // singleton (e.g. /ip/proxy)
+            $state[$menu] = array_merge(isset($state[$menu]) ? $state[$menu] : array(), array_map('strval', $input));
+        } elseif ($command === 'move' && $isList) {
+            // move numbers=<id[,id]> destination=<id>: place before destination
+            $ids = explode(',', (string)($input['numbers'] ?? $input['.id'] ?? ''));
+            $moving = array();
+            foreach ($state[$menu] as $i => $row) {
+                if (in_array($row['.id'] ?? '', $ids, true)) {
+                    $moving[] = $row;
+                    unset($state[$menu][$i]);
+                }
+            }
+            $rest = array_values($state[$menu]);
+            $pos = count($rest);
+            foreach ($rest as $i => $row) {
+                if (($row['.id'] ?? '') === (string)($input['destination'] ?? '')) {
+                    $pos = $i;
+                    break;
+                }
+            }
+            array_splice($rest, $pos, 0, $moving);
+            $state[$menu] = $rest;
+        }
         $save();
         if ($command === 'monitor-traffic') {
             out(200, array(array('name' => $input['interface'] ?? '', 'rx-bits-per-second' => '1000', 'tx-bits-per-second' => '2000')));

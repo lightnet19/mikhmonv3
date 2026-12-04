@@ -60,6 +60,16 @@ Menu **PPP / PPPoE**: User PPP (tambah, edit, enable/disable, hapus), Profil PPP
   Jika jatuh tempo diubah ke tanggal yang belum lewat, isolir juga dibuka otomatis.
 - Halaman **PPP > Isolir**: aktifkan per router, pilih cara isolir, masa tenggang, pengingat H-n, buat profil `isolir`
   (128k/128k, address-list `isolir` — bisa dipakai aturan firewall/redirect halaman pemberitahuan), pratinjau, dan jalankan manual.
+- **Halaman "silakan bayar"** (`isolir/?session=<router>`, publik): menampilkan nama ISP, instruksi pembayaran,
+  tombol konfirmasi via WhatsApp, dan — bila Mikhmon bisa melihat IP pelanggan (tanpa NAT di antaranya) — username serta
+  tanggal jatuh tempo pelanggan tersebut. Atur di **PPP > Isolir > Halaman bayar & pengalihan**.
+- **Pengalihan di router**: tombol *Pasang pengalihan di router* (atau salin skrip RouterOS yang ditampilkan) membuat:
+  web proxy yang menjawab setiap request dengan redirect ke halaman bayar, NAT yang mengalihkan HTTP dari address-list
+  `isolir` ke proxy tersebut, dan filter yang hanya mengizinkan DNS + server Mikhmon untuk pelanggan terisolir (HTTPS dan
+  lalu lintas lain ditolak). Ponsel/laptop otomatis menampilkan notifikasi *"Login ke jaringan"* yang membuka halaman bayar.
+  Semua aturan berkomentar `mikhmon-isolir` dan diletakkan di atas aturan lain; hanya berlaku untuk IP di address-list
+  `isolir`. Tombol *Hapus aturan pengalihan* menghapus semuanya (web proxy dibiarkan aktif).
+  HTTPS tidak dapat dialihkan tanpa peringatan sertifikat — itu sebabnya HTTPS diblokir, bukan dialihkan.
 - Isolir otomatis harian lewat cron (ringkasan + pengingat dikirim ke WhatsApp/Telegram sesuai **Settings > Notifications**):
 ```
 0 1 * * * php /var/www/mikhmon/tools/ppp-isolir.php >/dev/null 2>&1

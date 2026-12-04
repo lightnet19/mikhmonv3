@@ -50,6 +50,17 @@ function ppp_t($key) {
             'nothing' => 'Nothing to do.', 'cron_hint' => 'Automatic isolation runs from cron (see README):',
             'saved' => 'Saved.', 'done' => 'Done.', 'in_use' => 'This profile is still used by %d secret(s).',
             'not_found' => 'Item not found.', 'name_required' => 'Name is required.',
+            'pay_title' => 'Your Internet Service Is Suspended', 'pay_intro' => 'Your subscription has expired. Please make a payment to restore the service.',
+            'pay_customer' => 'Customer', 'pay_how' => 'How to pay', 'pay_confirm' => 'Confirm payment via WhatsApp',
+            'pay_after' => 'Your internet will be restored automatically once the payment is confirmed.',
+            'pay_wa_text' => 'Hello, I am customer %s and I would like to confirm my payment.',
+            'redirect' => 'Payment page & redirect', 'isp_name' => 'ISP / business name', 'pay_info' => 'Payment instructions (bank account, e-wallet, ...)',
+            'wa_number' => 'Admin WhatsApp number', 'server_ip' => 'Mikhmon server IP (reachable from customers)', 'page_url' => 'Payment page URL',
+            'proxy_port' => 'Router web proxy port', 'apply_rules' => 'Install redirect on router', 'remove_rules' => 'Remove redirect rules',
+            'rules_installed' => 'Redirect rules on router', 'rules_none' => 'No redirect rules on the router yet.',
+            'script_hint' => 'Or paste this script into the router terminal:', 'open_page' => 'Open payment page',
+            'redirect_needs_profile' => 'The redirect needs isolation mode "Move to isolir profile".',
+            'redirect_note' => 'Isolated customers: web (HTTP) requests open the payment page, phones show "Sign in to network"; HTTPS and other traffic are blocked; DNS and the Mikhmon server stay reachable.',
             'invalid_date' => 'Invalid due date.', 'disconnect_hint' => 'Active session will be disconnected so the change applies.',
         ),
         'id' => array(
@@ -79,6 +90,17 @@ function ppp_t($key) {
             'nothing' => 'Tidak ada yang perlu diproses.', 'cron_hint' => 'Isolir otomatis dijalankan oleh cron (lihat README):',
             'saved' => 'Tersimpan.', 'done' => 'Selesai.', 'in_use' => 'Profil ini masih dipakai %d user.',
             'not_found' => 'Data tidak ditemukan.', 'name_required' => 'Nama wajib diisi.',
+            'pay_title' => 'Layanan Internet Anda Diisolir', 'pay_intro' => 'Masa aktif langganan Anda sudah berakhir. Silakan lakukan pembayaran agar layanan aktif kembali.',
+            'pay_customer' => 'Pelanggan', 'pay_how' => 'Cara pembayaran', 'pay_confirm' => 'Konfirmasi pembayaran via WhatsApp',
+            'pay_after' => 'Internet akan aktif kembali otomatis setelah pembayaran dikonfirmasi admin.',
+            'pay_wa_text' => 'Halo, saya pelanggan %s ingin konfirmasi pembayaran.',
+            'redirect' => 'Halaman bayar & pengalihan', 'isp_name' => 'Nama ISP / usaha', 'pay_info' => 'Instruksi pembayaran (rekening, e-wallet, ...)',
+            'wa_number' => 'Nomor WhatsApp admin', 'server_ip' => 'IP server Mikhmon (bisa dijangkau pelanggan)', 'page_url' => 'URL halaman bayar',
+            'proxy_port' => 'Port web proxy router', 'apply_rules' => 'Pasang pengalihan di router', 'remove_rules' => 'Hapus aturan pengalihan',
+            'rules_installed' => 'Aturan pengalihan di router', 'rules_none' => 'Belum ada aturan pengalihan di router.',
+            'script_hint' => 'Atau tempel skrip ini di terminal router:', 'open_page' => 'Buka halaman bayar',
+            'redirect_needs_profile' => 'Pengalihan butuh cara isolir "Pindah ke profil isolir".',
+            'redirect_note' => 'Pelanggan terisolir: akses web (HTTP) membuka halaman bayar, ponsel menampilkan "Login ke jaringan"; HTTPS dan lalu lintas lain diblokir; DNS dan server Mikhmon tetap bisa diakses.',
             'invalid_date' => 'Tanggal jatuh tempo tidak valid.', 'disconnect_hint' => 'Sesi aktif akan diputus agar perubahan berlaku.',
         ),
     );
@@ -175,6 +197,13 @@ function ppp_default_router_settings() {
         'grace_days'     => 0,
         'reminder_days'  => 3,
         'default_months' => 1,
+        // payment ("silakan bayar") page + router redirect
+        'isp_name'       => '',
+        'pay_info'       => '',
+        'wa_number'      => '',
+        'server_ip'      => '',
+        'page_url'       => '',
+        'proxy_port'     => 8082,
     );
 }
 
@@ -200,15 +229,49 @@ function ppp_router_settings($config, $session) {
  */
 function ppp_config_save_router($session, $input, $timezone = null) {
     $config = ppp_config_load();
-    $profile = trim((string)($input['isolir_profile'] ?? 'isolir'));
-    $config['routers'][$session] = array(
-        'isolir_enabled' => !empty($input['isolir_enabled']),
-        'isolir_mode'    => (($input['isolir_mode'] ?? '') === 'disable') ? 'disable' : 'profile',
-        'isolir_profile' => $profile !== '' ? substr($profile, 0, 64) : 'isolir',
-        'grace_days'     => max(0, min(60, (int)($input['grace_days'] ?? 0))),
-        'reminder_days'  => max(0, min(30, (int)($input['reminder_days'] ?? 3))),
-        'default_months' => max(1, min(24, (int)($input['default_months'] ?? 1))),
-    );
+    // Only the keys present in $input change (the isolation form and the payment page
+    // form are saved separately).
+    $cur = ppp_router_settings($config, $session);
+    $in = function ($k) use ($input) { return array_key_exists($k, $input); };
+    if ($in('isolir_enabled')) {
+        $cur['isolir_enabled'] = !empty($input['isolir_enabled']);
+    }
+    if ($in('isolir_mode')) {
+        $cur['isolir_mode'] = ($input['isolir_mode'] === 'disable') ? 'disable' : 'profile';
+    }
+    if ($in('isolir_profile')) {
+        $p = ppp_clean_text($input['isolir_profile'], 64);
+        $cur['isolir_profile'] = $p !== '' ? $p : 'isolir';
+    }
+    foreach (array('grace_days' => array(0, 60), 'reminder_days' => array(0, 30), 'default_months' => array(1, 24),
+        'proxy_port' => array(1024, 65535)) as $k => $range) {
+        if ($in($k)) {
+            $cur[$k] = max($range[0], min($range[1], (int)$input[$k]));
+        }
+    }
+    if ($in('isp_name')) {
+        $cur['isp_name'] = ppp_clean_text($input['isp_name'], 80);
+    }
+    if ($in('pay_info')) {
+        // multi-line text shown on the payment page (escaped there)
+        $cur['pay_info'] = substr(str_replace(array("\r\n", "\r", "\0"), array("\n", "\n", ''), trim((string)$input['pay_info'])), 0, 2000);
+    }
+    if ($in('wa_number')) {
+        $wa = preg_replace('/[^0-9]/', '', (string)$input['wa_number']);
+        if (strpos($wa, '0') === 0) {
+            $wa = '62' . substr($wa, 1);
+        }
+        $cur['wa_number'] = substr($wa, 0, 16);
+    }
+    if ($in('server_ip')) {
+        $ip = trim((string)$input['server_ip']);
+        $cur['server_ip'] = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false ? $ip : '';
+    }
+    if ($in('page_url')) {
+        $url = trim((string)$input['page_url']);
+        $cur['page_url'] = (preg_match('#^https?://[^\s"\'<>]+$#', $url) && strlen($url) <= 300) ? $url : '';
+    }
+    $config['routers'][$session] = $cur;
     if ($timezone !== null && in_array($timezone, timezone_identifiers_list(), true)) {
         $config['timezone'] = $timezone;
     }
@@ -524,4 +587,186 @@ function ppp_profile_input($post) {
         }
     }
     return array($v, null);
+}
+
+// ------------------------------------------------------------------ payment page redirect
+
+/** Comment put on every router rule created by Mikhmon for the isolation redirect. */
+const PPP_RULE_TAG = 'mikhmon-isolir';
+/** Address list the isolir profile puts customers in. */
+const PPP_ISOLIR_LIST = 'isolir';
+
+function ppp_ros_major($API) {
+    $r = $API->comm('/system/resource/print');
+    $major = (int)($r[0]['version'] ?? 7);
+    return $major >= 6 ? $major : 7;
+}
+
+/**
+ * Why the redirect cannot be installed yet (null when it can).
+ */
+function ppp_redirect_problem($settings) {
+    if ($settings['isolir_mode'] !== 'profile') {
+        return ppp_t('redirect_needs_profile');
+    }
+    if ($settings['server_ip'] === '') {
+        return ppp_t('server_ip') . '?';
+    }
+    if ($settings['page_url'] === '') {
+        return ppp_t('page_url') . '?';
+    }
+    return null;
+}
+
+/**
+ * Router rules that send isolated customers to the payment page, per menu, in order:
+ * - web proxy answers every request with a redirect to the payment page URL;
+ * - NAT sends HTTP from the "isolir" address list to that proxy (except traffic to the Mikhmon server);
+ * - filter: proxy port only for isolated customers; isolated customers may reach the Mikhmon
+ *   server and DNS, everything else is rejected (HTTPS gets a TCP reset).
+ */
+function ppp_redirect_rules($settings, $rosMajor, $proxyPort = null) {
+    $port = (string)($proxyPort ?: $settings['proxy_port']);
+    $ip = $settings['server_ip'];
+    $url = $settings['page_url'];
+    $L = PPP_ISOLIR_LIST;
+    $T = PPP_RULE_TAG;
+    $access = $rosMajor >= 7
+        ? array('action' => 'redirect', 'action-data' => $url, 'comment' => $T)
+        : array('action' => 'deny', 'redirect-to' => $url, 'comment' => $T);
+    return array(
+        '/ip/proxy/access' => array($access),
+        '/ip/firewall/nat' => array(
+            array('chain' => 'dstnat', 'src-address-list' => $L, 'protocol' => 'tcp', 'dst-port' => '80',
+                'dst-address' => '!' . $ip, 'action' => 'redirect', 'to-ports' => $port, 'comment' => $T),
+        ),
+        '/ip/firewall/filter' => array(
+            array('chain' => 'input', 'src-address-list' => $L, 'protocol' => 'tcp', 'dst-port' => $port, 'action' => 'accept', 'comment' => $T),
+            array('chain' => 'input', 'src-address-list' => '!' . $L, 'protocol' => 'tcp', 'dst-port' => $port, 'action' => 'drop', 'comment' => $T),
+            array('chain' => 'forward', 'src-address-list' => $L, 'dst-address' => $ip, 'action' => 'accept', 'comment' => $T),
+            array('chain' => 'forward', 'src-address-list' => $L, 'protocol' => 'udp', 'dst-port' => '53', 'action' => 'accept', 'comment' => $T),
+            array('chain' => 'forward', 'src-address-list' => $L, 'protocol' => 'tcp', 'dst-port' => '53', 'action' => 'accept', 'comment' => $T),
+            array('chain' => 'forward', 'src-address-list' => $L, 'protocol' => 'tcp', 'action' => 'reject', 'reject-with' => 'tcp-reset', 'comment' => $T),
+            array('chain' => 'forward', 'src-address-list' => $L, 'action' => 'reject', 'reject-with' => 'icmp-network-prohibited', 'comment' => $T),
+        ),
+    );
+}
+
+/**
+ * The same rules as a RouterOS script to paste into the terminal.
+ */
+function ppp_redirect_script($settings, $rosMajor) {
+    $q = function ($v) {
+        return '"' . str_replace(array('\\', '"', '$', '?'), array('\\\\', '\\"', '\\$', '\\?'), (string)$v) . '"';
+    };
+    $lines = array(
+        '# Mikhmon: redirect isolated PPP customers to the payment page',
+        '# remove previous Mikhmon rules',
+        '/ip proxy access remove [find comment=' . $q(PPP_RULE_TAG) . ']',
+        '/ip firewall nat remove [find comment=' . $q(PPP_RULE_TAG) . ']',
+        '/ip firewall filter remove [find comment=' . $q(PPP_RULE_TAG) . ']',
+        '/ip proxy set enabled=yes port=' . (int)$settings['proxy_port'],
+    );
+    foreach (ppp_redirect_rules($settings, $rosMajor) as $menu => $rules) {
+        $cli = str_replace('/', ' ', trim($menu, '/'));
+        foreach ($rules as $r) {
+            $parts = array();
+            foreach ($r as $k => $v) {
+                $parts[] = $k . '=' . (preg_match('/^[A-Za-z0-9.:!\/_-]+$/', (string)$v) ? $v : $q($v));
+            }
+            $lines[] = '/' . $cli . ' add ' . implode(' ', $parts);
+        }
+        $lines[] = ':do { /' . $cli . ' move [find comment=' . $q(PPP_RULE_TAG) . '] destination=0 } on-error={}';
+    }
+    return implode("\n", $lines) . "\n";
+}
+
+/**
+ * Remove every rule created by Mikhmon (the web proxy itself is left as it is).
+ */
+function ppp_redirect_remove($API) {
+    $n = 0;
+    foreach (array('/ip/proxy/access', '/ip/firewall/nat', '/ip/firewall/filter') as $menu) {
+        foreach ((array)$API->comm($menu . '/print', array('?comment' => PPP_RULE_TAG)) as $r) {
+            if (isset($r['.id'])) {
+                $API->comm($menu . '/remove', array('.id' => $r['.id']));
+                $n++;
+            }
+        }
+    }
+    return $n;
+}
+
+/**
+ * Number of Mikhmon redirect rules per menu + web proxy state.
+ */
+function ppp_redirect_status($API) {
+    $out = array();
+    foreach (array('/ip/proxy/access', '/ip/firewall/nat', '/ip/firewall/filter') as $menu) {
+        $out[$menu] = count(array_filter((array)$API->comm($menu . '/print', array('?comment' => PPP_RULE_TAG)), function ($r) {
+            return isset($r['.id']);
+        }));
+    }
+    $px = $API->comm('/ip/proxy/print');
+    $out['proxy_enabled'] = in_array((string)($px[0]['enabled'] ?? 'false'), array('true', 'yes'), true);
+    $out['proxy_port'] = (int)($px[0]['port'] ?? 0);
+    return $out;
+}
+
+/**
+ * Install (or re-install) the redirect rules at the top of their lists.
+ * Returns a list of error messages (empty on success).
+ */
+function ppp_redirect_apply($API, $settings) {
+    $problem = ppp_redirect_problem($settings);
+    if ($problem !== null) {
+        return array($problem);
+    }
+    $errors = array();
+    $major = ppp_ros_major($API);
+    ppp_redirect_remove($API);
+
+    // Web proxy: enable it on our port, or reuse the port it already runs on
+    $px = $API->comm('/ip/proxy/print');
+    $enabled = in_array((string)($px[0]['enabled'] ?? 'false'), array('true', 'yes'), true);
+    $port = (int)$settings['proxy_port'];
+    if ($enabled && (int)($px[0]['port'] ?? 0) > 0) {
+        $port = (int)$px[0]['port'];
+    } else {
+        $err = ppp_trap_message($API->comm('/ip/proxy/set', array('enabled' => 'yes', 'port' => (string)$port)));
+        if ($err !== null) {
+            return array('/ip proxy: ' . $err);
+        }
+    }
+
+    foreach (ppp_redirect_rules($settings, $major, $port) as $menu => $rules) {
+        $existing = $API->comm($menu . '/print');
+        $firstId = (is_array($existing) && isset($existing[0]['.id'])) ? $existing[0]['.id'] : null;
+        foreach ($rules as $rule) {
+            $newId = $API->comm($menu . '/add', $rule);
+            $err = ppp_trap_message($newId);
+            if ($err !== null || !is_string($newId) || $newId === '') {
+                $errors[] = $menu . ': ' . ($err ?? 'add failed');
+                continue;
+            }
+            if ($firstId !== null) {
+                // place before the first existing rule, keeping our rules in order
+                $API->comm($menu . '/move', array('numbers' => $newId, 'destination' => $firstId));
+            }
+        }
+    }
+    return $errors;
+}
+
+/**
+ * Default payment page URL for this Mikhmon installation and router session.
+ */
+function ppp_default_page_url($settings, $session) {
+    $host = $settings['server_ip'] !== '' ? $settings['server_ip'] : (string)($_SERVER['HTTP_HOST'] ?? '');
+    $host = preg_replace('/[^A-Za-z0-9.:\[\]-]/', '', $host);
+    if ($settings['server_ip'] !== '' && isset($_SERVER['HTTP_HOST']) && preg_match('/:(\d+)$/', $_SERVER['HTTP_HOST'], $m)) {
+        $host .= ':' . $m[1];
+    }
+    $base = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/index.php'))), '/');
+    return 'http://' . $host . $base . '/isolir/?session=' . rawurlencode($session);
 }

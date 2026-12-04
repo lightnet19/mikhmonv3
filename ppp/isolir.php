@@ -23,8 +23,21 @@ $resultTitle = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
-    if (isset($_POST['save_settings'])) {
-        if (ppp_config_save_router($session, $_POST, (string)($_POST['timezone'] ?? ''))) {
+    if (isset($_POST['save_settings']) || isset($_POST['save_redirect'])) {
+        $fields = isset($_POST['save_redirect'])
+            ? array('isp_name', 'pay_info', 'wa_number', 'server_ip', 'page_url', 'proxy_port')
+            : array('isolir_enabled', 'isolir_mode', 'isolir_profile', 'grace_days', 'reminder_days', 'default_months');
+        $input = array_intersect_key($_POST, array_flip($fields));
+        if (isset($_POST['save_redirect'])) {
+            foreach (array('server_ip', 'page_url') as $k) {
+                $v = trim((string)($_POST[$k] ?? ''));
+                if ($v !== '' && (($k === 'server_ip' && filter_var($v, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false)
+                    || ($k === 'page_url' && !preg_match('#^https?://[^\s"\'<>]+$#', $v)))) {
+                    $msg = ppp_t($k) . '?';
+                }
+            }
+        }
+        if ($msg === '' && ppp_config_save_router($session, $input, isset($_POST['timezone']) ? (string)$_POST['timezone'] : null)) {
             write_audit_log($_SESSION['mikhmon'], 'PPP_ISOLIR_SETTINGS', 'Updated PPP isolation settings for ' . preg_replace('/[^A-Za-z0-9._-]/', '?', $session));
             $okmsg = ppp_t('saved');
         } else {
@@ -49,6 +62,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (isset($_POST['preview'])) {
         $result = ppp_isolir_check($API, $pppset, $today, true);
         $resultTitle = ppp_t('preview');
+    } elseif (isset($_POST['apply_redirect'])) {
+        $errs = ppp_redirect_apply($API, $pppset);
+        if (!$errs) {
+            write_audit_log($_SESSION['mikhmon'], 'PPP_REDIRECT_APPLY', 'Installed isolation redirect rules on ' . preg_replace('/[^A-Za-z0-9._-]/', '?', $session));
+            $okmsg = ppp_t('done');
+        } else {
+            $msg = implode(' | ', $errs);
+        }
+    } elseif (isset($_POST['remove_redirect'])) {
+        $n = ppp_redirect_remove($API);
+        write_audit_log($_SESSION['mikhmon'], 'PPP_REDIRECT_REMOVE', "Removed $n isolation redirect rules on " . preg_replace('/[^A-Za-z0-9._-]/', '?', $session));
+        $okmsg = ppp_t('done') . " ($n)";
     } elseif (isset($_POST['run_now'])) {
         $result = ppp_isolir_check($API, $pppset, $today, false);
         $resultTitle = ppp_t('run_now');
@@ -63,6 +88,11 @@ if (is_array($chk) && isset($chk[0]['.id'])) {
     $profileOk = true;
 }
 $cronCmd = '0 1 * * * php ' . realpath(__DIR__ . '/../tools/ppp-isolir.php') . ' >/dev/null 2>&1';
+$rstatus = ppp_redirect_status($API);
+$rcount = $rstatus['/ip/proxy/access'] + $rstatus['/ip/firewall/nat'] + $rstatus['/ip/firewall/filter'];
+$pageUrl = $pppset['page_url'] !== '' ? $pppset['page_url'] : ppp_default_page_url($pppset, $session);
+$rproblem = ppp_redirect_problem($pppset);
+$rscript = $rproblem === null ? ppp_redirect_script($pppset, ppp_ros_major($API)) : '';
 ?>
 <div class="row">
 <div class="col-6 col-box-12">
@@ -138,6 +168,62 @@ $cronCmd = '0 1 * * * php ' . realpath(__DIR__ . '/../tools/ppp-isolir.php') . '
         <?php } }
         if ($empty) { ?><p class="text-muted"><?= h(ppp_t('nothing')) ?></p><?php } ?>
     <?php } ?>
+</div>
+</div>
+</div>
+</div>
+<div class="row">
+<div class="col-12">
+<div class="card box-bordered">
+<div class="card-header"><h3><i class="fa fa-money"></i> <?= h(ppp_t('redirect')) ?></h3></div>
+<div class="card-body">
+<div class="row">
+<div class="col-6 col-box-12">
+    <form method="post" autocomplete="off">
+        <?= csrf_field() ?>
+        <table class="table">
+            <tr><td class="align-middle"><?= h(ppp_t('isp_name')) ?></td>
+                <td><input class="form-control" type="text" name="isp_name" maxlength="80" value="<?= h($pppset['isp_name']) ?>"></td></tr>
+            <tr><td class="align-middle"><?= h(ppp_t('pay_info')) ?></td>
+                <td><textarea class="form-control" name="pay_info" rows="5" maxlength="2000" placeholder="BRI 1234-5678-90 a.n. ...&#10;DANA 0812xxxx"><?= h($pppset['pay_info']) ?></textarea></td></tr>
+            <tr><td class="align-middle"><?= h(ppp_t('wa_number')) ?></td>
+                <td><input class="form-control" type="text" name="wa_number" maxlength="20" value="<?= h($pppset['wa_number']) ?>" placeholder="0812xxxxxxx"></td></tr>
+            <tr><td class="align-middle"><?= h(ppp_t('server_ip')) ?></td>
+                <td><input class="form-control" type="text" name="server_ip" maxlength="15" value="<?= h($pppset['server_ip']) ?>" placeholder="192.168.88.10"></td></tr>
+            <tr><td class="align-middle"><?= h(ppp_t('page_url')) ?></td>
+                <td><input class="form-control" type="text" name="page_url" maxlength="300" value="<?= h($pageUrl) ?>"></td></tr>
+            <tr><td class="align-middle"><?= h(ppp_t('proxy_port')) ?></td>
+                <td><input class="form-control" type="number" name="proxy_port" min="1024" max="65535" value="<?= (int)$pppset['proxy_port'] ?>"></td></tr>
+        </table>
+        <button class="btn bg-primary" name="save_redirect" value="1"><i class="fa fa-save"></i> <?= h(ppp_t('save')) ?></button>
+        <a class="btn bg-grey" href="<?= h($pageUrl) ?>" target="_blank" rel="noopener"><i class="fa fa-external-link"></i> <?= h(ppp_t('open_page')) ?></a>
+    </form>
+</div>
+<div class="col-6 col-box-12">
+    <p class="text-muted"><i class="fa fa-info-circle"></i> <?= h(ppp_t('redirect_note')) ?></p>
+    <p><b><?= h(ppp_t('rules_installed')) ?>:</b>
+        <?php if ($rcount > 0) { ?>
+            proxy access <?= (int)$rstatus['/ip/proxy/access'] ?>, NAT <?= (int)$rstatus['/ip/firewall/nat'] ?>, filter <?= (int)$rstatus['/ip/firewall/filter'] ?>
+            &nbsp;(web proxy: <?= $rstatus['proxy_enabled'] ? 'on, port ' . (int)$rstatus['proxy_port'] : 'off' ?>)
+        <?php } else { ?>
+            <?= h(ppp_t('rules_none')) ?>
+        <?php } ?>
+    </p>
+    <?php if ($rproblem !== null) { ?>
+        <p class="text-warning"><i class="fa fa-warning"></i> <?= h($rproblem) ?></p>
+    <?php } else { ?>
+        <form method="post" onsubmit="loader()">
+            <?= csrf_field() ?>
+            <button class="btn bg-primary" name="apply_redirect" value="1" onclick="return confirm('<?= js_str(ppp_t('apply_rules')) ?>?')"><i class="fa fa-download"></i> <?= h(ppp_t('apply_rules')) ?></button>
+            <?php if ($rcount > 0) { ?>
+                <button class="btn bg-red" name="remove_redirect" value="1" onclick="return confirm('<?= js_str(ppp_t('remove_rules')) ?>?')"><i class="fa fa-trash"></i> <?= h(ppp_t('remove_rules')) ?></button>
+            <?php } ?>
+        </form>
+        <p class="mr-t-10"><?= h(ppp_t('script_hint')) ?></p>
+        <pre style="white-space:pre-wrap; word-break:break-all; max-height:300px; overflow:auto;"><?= h($rscript) ?></pre>
+    <?php } ?>
+</div>
+</div>
 </div>
 </div>
 </div>
