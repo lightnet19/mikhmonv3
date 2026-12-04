@@ -60,6 +60,12 @@ $input = $body !== '' ? json_decode($body, true) : array();
 if (!is_array($input)) {
     $input = array();
 }
+// RouterOS stores yes/no booleans and prints them as "true"/"false"
+foreach (array('disabled') as $boolKey) {
+    if (isset($input[$boolKey]) && in_array($input[$boolKey], array('yes', 'no'), true)) {
+        $input[$boolKey] = $input[$boolKey] === 'yes' ? 'true' : 'false';
+    }
+}
 
 switch ($method) {
     case 'GET':

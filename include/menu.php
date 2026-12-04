@@ -111,6 +111,11 @@ if (!isset($_SESSION["mikhmon"])) {
     $spprofile = "active";
     $mpage = $_ppp_profiles;
     $pppmenu = "menu-open";
+  } elseif ($ppp == "isolir") {
+    $mppp = "active";
+    $spisolir = "active";
+    $mpage = "PPP Isolir";
+    $pppmenu = "menu-open";
   } elseif ($ppp == "active" || $removepactive != "") {
     $mppp = "active";
     $spactive = "active";
@@ -331,6 +336,16 @@ include('./info.php');
   <a href="./?hotspot=ipbinding&session=<?= $session; ?>" class="menu <?= $sipbind; ?>"><i class=" fa fa-address-book"></i> <?= $_ip_bindings ?></a>
   <!--cookies-->
    <a href="./?hotspot=cookies&session=<?= $session; ?>" class="menu <?= $scookies; ?>"><i class=" fa fa-hourglass"></i> <?= $_hotspot_cookies ?></a>
+  </div>
+  <!--ppp / pppoe-->
+  <div class="dropdown-btn <?= $mppp; ?>"><i class="fa fa-plug"></i> PPP / PPPoE
+    <i class="fa fa-caret-down"></i>
+  </div>
+  <div class="dropdown-container <?= $pppmenu; ?>">
+    <a href="./?ppp=secrets&session=<?= $session; ?>" class="<?= $ssecrets; ?>"> &nbsp;&nbsp;&nbsp;<i class="fa fa-users "></i> <?= $_ppp_secrets ?> </a>
+    <a href="./?ppp=profiles&session=<?= $session; ?>" class="<?= $spprofile; ?>"> &nbsp;&nbsp;&nbsp;<i class="fa fa-pie-chart "></i> <?= $_ppp_profiles ?> </a>
+    <a href="./?ppp=active&session=<?= $session; ?>" class="<?= $spactive; ?>"> &nbsp;&nbsp;&nbsp;<i class="fa fa-plug "></i> <?= $_ppp_active ?> </a>
+    <a href="./?ppp=isolir&session=<?= $session; ?>" class="<?= $spisolir; ?>"> &nbsp;&nbsp;&nbsp;<i class="fa fa-ban "></i> Isolir </a>
   </div>
   <!--quick print-->
   <a href="./?hotspot=quick-print&session=<?= $session; ?>" class="menu <?= $squick; ?>"> <i class="fa fa-print"></i> <?= $_quick_print ?> </a>

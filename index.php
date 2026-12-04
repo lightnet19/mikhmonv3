@@ -486,6 +486,11 @@ elseif ($ppp == "edit-profile") {
   }
 
 // ppp active connection
+  elseif ($ppp == "isolir") {
+    include_once('./ppp/isolir.php');
+  }
+
+// ppp active connection
   elseif ($ppp == "active") {
     include_once('./ppp/pppactive.php');
   }

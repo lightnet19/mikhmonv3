@@ -50,6 +50,22 @@
 > pengaturan notifikasi dari halaman **Settings > Notifications**.
 > Tidak perlu dibuat manual — halaman ini sudah handle fresh install.
 
+#### Modul PPP / PPPoE + isolir otomatis
+Menu **PPP / PPPoE**: User PPP (tambah, edit, enable/disable, hapus), Profil PPP (paket kecepatan), PPP Aktif, dan **Isolir**.
+
+- **Jatuh tempo** per pelanggan disimpan di router, di komentar secret PPP sebagai tag
+  `[mk:due=2026-12-31]`, jadi tetap utuh walau diedit dari Winbox. Teks komentar lain tidak terganggu.
+- **Isolir**: pelanggan yang lewat jatuh tempo (+ masa tenggang) dipindah ke profil `isolir` (profil asal dicatat
+  di tag) atau dinonaktifkan, lalu sesinya diputus. **Perpanjang** menggeser jatuh tempo dan otomatis membuka isolir.
+  Jika jatuh tempo diubah ke tanggal yang belum lewat, isolir juga dibuka otomatis.
+- Halaman **PPP > Isolir**: aktifkan per router, pilih cara isolir, masa tenggang, pengingat H-n, buat profil `isolir`
+  (128k/128k, address-list `isolir` — bisa dipakai aturan firewall/redirect halaman pemberitahuan), pratinjau, dan jalankan manual.
+- Isolir otomatis harian lewat cron (ringkasan + pengingat dikirim ke WhatsApp/Telegram sesuai **Settings > Notifications**):
+```
+0 1 * * * php /var/www/mikhmon/tools/ppp-isolir.php >/dev/null 2>&1
+```
+Cek tanpa mengubah apa pun: `php tools/ppp-isolir.php --dry-run`.
+
 #### Monitoring NOC otomatis (cron)
 Alert router mati/hidup kembali, CPU tinggi, dan memori tinggi (Telegram/WhatsApp, diatur di **Settings > Notifications**)
 dikirim oleh `tools/noc-check.php`, jadi tetap jalan walau halaman NOC tidak dibuka.
