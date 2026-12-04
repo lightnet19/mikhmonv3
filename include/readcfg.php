@@ -54,7 +54,8 @@ if (!empty($session) && is_string($session) && isset($data[$session])) {
     $infolp = explode(')', $data[$session][9])[1];
     $idleto = explode('=', $data[$session][10])[1];
     $sesname = explode('+', $data[$session][10])[1];
-    $livereport = explode('@!@', $data[$session][11])[1];
+    // Older versions saved this field with "@|@" instead of "@!@": accept both
+    $livereport = isset($data[$session][11]) ? (preg_split('/@[!|]@/', $data[$session][11], 2)[1] ?? '') : '';
 
     // New REST API fields
     $api_mode = isset($data[$session][12]) ? explode('~', $data[$session][12])[1] : 'binary';

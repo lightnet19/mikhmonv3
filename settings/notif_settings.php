@@ -407,6 +407,7 @@ if (isset($_GET['ajax'])) {
 }
 </style>
 
+<script src="./js/qrious.min.js"></script>
 <script>
 $(document).ready(function() {
     // Sync URL in details
@@ -430,9 +431,10 @@ $(document).ready(function() {
                         $('#qr_container').hide();
                     } else if (data.status === 'qrcode' && data.qr) {
                         $('#gw_conn_badge').removeClass('bg-danger bg-success').addClass('bg-warning').text('AWAITING SCAN');
-                        // Render QR Code using api.qrserver.com
-                        var qrImgUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=0&data=' + encodeURIComponent(data.qr);
-                        $('#qr_image_wrapper').html('<img src="' + qrImgUrl + '" alt="WhatsApp QR Code" style="display:block;margin:0 auto;" />');
+                        // Render the QR code locally (the pairing code must not be sent to a third-party service)
+                        var qrImg = $('<img alt="WhatsApp QR Code" style="display:block;margin:0 auto;background:#fff;padding:8px;" />');
+                        qrImg.attr('src', new QRious({ value: data.qr, size: 220, level: 'L' }).toDataURL());
+                        $('#qr_image_wrapper').empty().append(qrImg);
                         $('#qr_container').show();
                     } else {
                         $('#gw_conn_badge').removeClass('bg-success bg-warning').addClass('bg-danger').text('DISCONNECTED');

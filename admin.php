@@ -124,6 +124,13 @@ if ($id == "login" || substr($url, -1) == "p") {
   $_SESSION["connect"] = "";
   include_once('./include/menu.php');
   include_once('./dashboard/noc.php');
+} elseif ($id == "notif" && isset($_GET['ajax'])) {
+  // AJAX endpoints return JSON only: drop the page header already buffered above
+  while (ob_get_level() > 0) {
+    ob_end_clean();
+  }
+  include_once('./settings/notif_settings.php');
+  exit;
 } elseif ($id == "notif") {
   $_SESSION["connect"] = "";
   include_once('./include/menu.php');

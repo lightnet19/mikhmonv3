@@ -83,7 +83,7 @@ if (!isset($_SESSION["mikhmon"])) {
       $updated = false;
       foreach ($lines as $key => $line) {
         if (strpos($line, "\$data['" . $session . "']") !== false || strpos($line, "\$data[\"" . $session . "\"]") !== false) {
-          $lines[$key] = "\$data['" . $sesname . "'] = array ('1'=>'" . $sesname . "!" . $siphost . "','" . $sesname . "@|@" . $suserhost . "','" . $sesname . "#|#" . $spasswdhost . "','" . $sesname . "%" . $shotspotname . "','" . $sesname . "^" . $sdnsname . "','" . $sesname . "&" . $scurrency . "','" . $sesname . "*" . $sreload . "','" . $sesname . "(" . $siface . "','" . $sesname . ")" . $sinfolp . "','" . $sesname . "=" . $sidleto . "','" . $sesname . "@|@" . $slivereport . "','" . $sesname . "~" . $sapi_mode . "','" . $sesname . "{" . $srest_port . "','" . $sesname . "}" . $srest_ssl . "');\n";
+          $lines[$key] = "\$data['" . $sesname . "'] = array ('1'=>'" . $sesname . "!" . $siphost . "','" . $sesname . "@|@" . $suserhost . "','" . $sesname . "#|#" . $spasswdhost . "','" . $sesname . "%" . $shotspotname . "','" . $sesname . "^" . $sdnsname . "','" . $sesname . "&" . $scurrency . "','" . $sesname . "*" . $sreload . "','" . $sesname . "(" . $siface . "','" . $sesname . ")" . $sinfolp . "','" . $sesname . "=" . $sidleto . "','" . $sesname . "@!@" . $slivereport . "','" . $sesname . "~" . $sapi_mode . "','" . $sesname . "{" . $srest_port . "','" . $sesname . "}" . $srest_ssl . "');\n";
           $updated = true;
           break;
         }
