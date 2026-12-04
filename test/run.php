@@ -203,6 +203,7 @@ $code = '$_SERVER["REQUEST_URI"]=""; require ' . var_export(__DIR__ . '/../lib/r
 $j = json_decode((string)shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code) . ' 2>/dev/null'), true);
 check('refused connection gives up in < 3 s (was 15 s)', isset($j['one']) && $j['one'] < 3, json_encode($j));
 check('CLI does not use the offline cache (cron always checks)', isset($j['flag']) && $j['flag'] === false);
+check('NOC check disables the offline cache (no false alerts from the dashboard)', strpos((string)file_get_contents(__DIR__ . '/../lib/noc.php'), '$API->offlineCacheSeconds = 0;') !== false);
 
 // ---------------------------------------------------------------- NOC cron
 echo "\nNOC cron (tools/noc-check.php)\n";

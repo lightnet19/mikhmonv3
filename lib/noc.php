@@ -74,6 +74,9 @@ function noc_check_router($data, $session, $timeout = 3) {
     $API->timeout = $timeout;
     $API->attempts = 1;
     $API->delay = 0;
+    // A health check must really check: never use the per-session "offline" cache,
+    // otherwise the dashboard could record a false offline state and send a false alert.
+    $API->offlineCacheSeconds = 0;
 
     if ($cfg['ip'] === '' || !$API->connect($cfg['ip'], $cfg['user'], decrypt($cfg['password']))) {
         notify_router_down($session, $cfg['ip']);
