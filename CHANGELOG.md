@@ -4,6 +4,23 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 
 Format berdasarkan [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased] — Security hardening
+
+### Security
+- Password admin disimpan sebagai `password_hash` (prefix `hash:`); format lama dikonversi otomatis saat login. Login ditolak bila password admin belum diset atau tidak dapat dibaca.
+- `include/config.php` tidak lagi dilacak Git; diganti `include/config.php.example`. Tambah `tools/set-admin-password.php` (CLI) untuk set/reset kredensial admin.
+- Validasi nama sesi/router dan escape semua nilai yang ditulis ke `include/config.php`.
+- Aksi hapus sesi router dan hapus logo kini membutuhkan token CSRF dan validasi nama file.
+- Pengaturan bahasa/tema hanya bisa diubah setelah login; bahasa dibatasi ke file yang tersedia; output di-escape.
+- `session_regenerate_id()` setelah login; counter rate limit di-reset setelah login berhasil.
+- Validasi `include/.key.php` (32 byte base64) dengan pesan error yang jelas.
+- Upload logo: hanya PNG asli dengan nama sesi yang valid.
+- Aturan blokir akses web untuk `wa-gateway/`, `logs/`, `tools/`, `test/`, dotfiles (`.htaccess` + `nginx.conf`).
+- WA gateway: wajib `API_KEY` ≥ 32 karakter (tidak ada lagi key bawaan), default listen `127.0.0.1` (`HOST`), perbandingan key constant-time, validasi tipe input `/send`.
+
+### Changed
+- Admin Settings: kolom password kosong = password tidak diubah; password tidak lagi ditampilkan di halaman.
+
 ## [v3.23] — 2026-07-13
 
 ### Added

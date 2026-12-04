@@ -1,0 +1,21 @@
+# MIKHMON — block access to sensitive files (Apache).
+# Requires AllowOverride All (default on XAMPP/Laragon). Without it this file is ignored:
+# block the same paths in the main Apache config instead.
+
+# Dotfiles and dot-directories (.git, .env, .key.php, ...)
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule (^|/)\. - [F,L]
+</IfModule>
+
+# Templates, logs, package manifests, local data
+<FilesMatch "(\.(example|log|lock|bak|sql|sh)|^package(-lock)?\.json|^composer\.(json|lock)|^docker-compose\.yml|^nginx\.conf)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+

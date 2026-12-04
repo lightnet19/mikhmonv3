@@ -23,7 +23,11 @@ if (!isset($_SESSION["mikhmon"])) {
   header("Location:../admin.php?id=login");
 } else {
 
-  if ($id == "settings" && explode("-",$router)[0] == "new") {
+  if ($id == "settings" && explode("-",$router)[0] == "new" && !is_valid_session_name($router)) {
+    echo "<script>window.location='./admin.php?id=sessions'</script>";
+  } elseif ($id == "settings" && explode("-",$router)[0] == "new" && isset($data[$router])) {
+    echo "<script>window.location='./admin.php?id=settings&session=" . rawurlencode($router) . "'</script>";
+  } elseif ($id == "settings" && explode("-",$router)[0] == "new") {
     $data = '$data';
     $f = fopen('./include/config.php', 'a');
     fwrite($f, "\n'$'data['".$router."'] = array ('1'=>'".$router."!','".$router."@|@','".$router."#|#','".$router."%','".$router."^','".$router."&Rp','".$router."*10','".$router."(1','".$router.")','".$router."=10','".$router."@!@disable');");
@@ -40,29 +44,37 @@ if (!isset($_SESSION["mikhmon"])) {
   if (isset($_POST['save'])) {
     csrf_verify();
 
-    $siphost = (preg_replace('/\s+/', '', $_POST['ipmik']));
-    $suserhost = ($_POST['usermik']);
-    $spasswdhost = encrypt($_POST['passmik']);
-    $shotspotname = str_replace("'","",$_POST['hotspotname']);
-    $sdnsname = ($_POST['dnsname']);
-    $scurrency = ($_POST['currency']);
-    $sreload = ($_POST['areload']);
+    // Every value below is written into include/config.php (PHP source),
+    // so each one is validated or escaped with cfg_escape().
+    $siphost = cfg_escape(preg_replace('/\s+/', '', (string)($_POST['ipmik'] ?? '')));
+    $suserhost = cfg_escape($_POST['usermik'] ?? '');
+    $spasswdhost = cfg_escape(encrypt((string)($_POST['passmik'] ?? '')));
+    $shotspotname = cfg_escape(str_replace("'", "", (string)($_POST['hotspotname'] ?? '')));
+    $sdnsname = cfg_escape($_POST['dnsname'] ?? '');
+    $scurrency = cfg_escape($_POST['currency'] ?? '');
+    $sreload = (int)($_POST['areload'] ?? 10);
     if ($sreload < 10) {
       $sreload = 10;
-    } else {
-      $sreload = $sreload;
     }
-    $siface = ($_POST['iface']);
-    $sinfolp = isset($_POST['infolp']) ? implode(unpack("H*", $_POST['infolp'])) : $infolp;
-    $sidleto = ($_POST['idleto']);
+    $siface = cfg_escape($_POST['iface'] ?? '');
+    $sinfolp = isset($_POST['infolp']) ? implode(unpack("H*", (string)$_POST['infolp'])) : cfg_escape($infolp);
+    $sidleto = cfg_escape($_POST['idleto'] ?? '');
 
-    $sesname = (preg_replace('/\s+/', '-', $_POST['sessname']));
-    $slivereport = ($_POST['livereport']);
+    $sesname = preg_replace('/\s+/', '-', trim((string)($_POST['sessname'] ?? '')));
+    $slivereport = (($_POST['livereport'] ?? '') === 'disable') ? 'disable' : 'enable';
     
     // REST API fields
-    $sapi_mode = isset($_POST['api_mode']) ? $_POST['api_mode'] : 'binary';
+    $sapi_mode = (($_POST['api_mode'] ?? 'binary') === 'rest') ? 'rest' : 'binary';
     $srest_port = isset($_POST['rest_port']) ? (int)$_POST['rest_port'] : ($sapi_mode === 'rest' ? 443 : 8728);
-    $srest_ssl = isset($_POST['rest_ssl']) ? (int)$_POST['rest_ssl'] : ($srest_port === 443 ? 1 : 0);
+    if ($srest_port < 1 || $srest_port > 65535) {
+      $srest_port = ($sapi_mode === 'rest' ? 443 : 8728);
+    }
+    $srest_ssl = isset($_POST['rest_ssl']) ? ((int)$_POST['rest_ssl'] ? 1 : 0) : ($srest_port === 443 ? 1 : 0);
+
+    if (!is_valid_session_name($sesname) || ($sesname !== $session && isset($data[$sesname]))) {
+      echo "<script>alert('Session name tidak valid atau sudah dipakai. Gunakan huruf, angka, titik, garis bawah, atau tanda minus (maks. 64 karakter).');window.location='./admin.php?id=settings&session=" . rawurlencode($session) . "'</script>";
+      exit;
+    }
 
     // Save configuration by replacing the line in config.php
     $configFile = "./include/config.php";
@@ -77,7 +89,7 @@ if (!isset($_SESSION["mikhmon"])) {
         }
       }
       if ($updated) {
-        file_put_contents($configFile, implode("", $lines));
+        file_put_contents($configFile, implode("", $lines), LOCK_EX);
       }
     }
 

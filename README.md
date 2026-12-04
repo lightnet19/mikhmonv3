@@ -20,7 +20,25 @@
 > # Edit file .env dan ganti API_KEY dengan key acak Anda sendiri
 > ```
 >
-> **3. `include/notif_config.php`** — Dibuat otomatis saat Anda pertama kali menyimpan
+> **3. Password admin** — instalasi baru **tidak punya password bawaan**. Login ditolak
+> sampai password diset dari server:
+> ```bash
+> php tools/set-admin-password.php
+> ```
+> `include/config.php` dibuat otomatis dari `include/config.php.example` saat halaman
+> pertama kali dibuka. Password admin disimpan sebagai hash (`password_hash`); password
+> lama dari versi sebelumnya otomatis dikonversi saat login berhasil pertama kali.
+>
+> **⚠️ Upgrade dari versi ≤ v3.23 via `git pull`:** `include/config.php` tidak lagi dilacak Git.
+> **Backup dulu** sebelum pull: `cp include/config.php ~/config.php.bak`. Jika pull menolak
+> karena file berubah, jalankan `git rm --cached include/config.php` lalu pull ulang, dan
+> kembalikan backup bila file terhapus.
+>
+> **4. Web server** — pastikan `wa-gateway/`, `logs/`, `tools/`, `test/`, dan file berawalan titik
+> tidak bisa diakses dari browser. Apache: `.htaccess` sudah disertakan (butuh `AllowOverride All`).
+> Nginx: lihat blok `deny` di `nginx.conf`. Paling aman: jalankan `wa-gateway` di luar document root.
+>
+> **5. `include/notif_config.php`** — Dibuat otomatis saat Anda pertama kali menyimpan
 > pengaturan notifikasi dari halaman **Settings > Notifications**.
 > Tidak perlu dibuat manual — halaman ini sudah handle fresh install.
 
@@ -66,7 +84,7 @@
 	- open project folder in terminal
 	- run terminal command --> docker-compose up -d
 	- go to localhost:8081. write ip address 192.168.88.1. write password 12345. apply configuration.
-	- go to localhost:8080. user:mikhmon password:1234. add router. ip address 172.27.0.7, user:admin, password: 12345. write 'test' other inputs.last click save button
+	- go to localhost:8080. set admin password first: `docker exec -it php_7_4 php /var/www/tools/set-admin-password.php`, then login. add router. ip address 172.27.0.7, user:admin, password: 12345. write 'test' other inputs.last click save button
 	- for stop --> docker-compose down
 	
 #### Update 09-08 2020 V3.19

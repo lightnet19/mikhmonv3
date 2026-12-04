@@ -60,6 +60,8 @@ if ($_SESSION['theme'] == "") {
 
 // load config
 include_once('./include/headhtml.php');
+require_once('./lib/security.php');
+ensure_config_exists();
 include('./include/config.php');
 include('./include/readcfg.php');
 
@@ -76,14 +78,23 @@ if ($id == "login" || substr($url, -1) == "p") {
       $error = '<div style="width: 100%; padding:5px 0px 5px 0px; border-radius:5px;" class="bg-danger"><i class="fa fa-ban"></i> Alert!<br>Too many login attempts. Please try again in 5 minutes.</div>';
     } else {
       csrf_verify();
-      $user = $_POST['user'];
-      $pass = $_POST['pass'];
-      if ($user == $useradm && $pass == decrypt($passadm)) {
+      $user = isset($_POST['user']) ? (string)$_POST['user'] : '';
+      $pass = isset($_POST['pass']) ? (string)$_POST['pass'] : '';
+      $check = admin_verify_password($pass, $passadm);
+      if (!admin_password_is_set($passadm)) {
+        write_audit_log('system', 'LOGIN_BLOCKED', 'Login refused: admin password is not set or cannot be decrypted.');
+        $error = '<div style="width: 100%; padding:5px 0px 5px 0px; border-radius:5px;" class="bg-danger"><i class="fa fa-ban"></i> Alert!<br>Password admin belum diset atau tidak dapat dibaca.<br>Jalankan di server: <code>php tools/set-admin-password.php</code></div>';
+      } elseif ($useradm !== '' && $user !== '' && hash_equals($useradm, $user) && $check['ok']) {
+        session_regenerate_id(true);
+        rate_limit_reset($ip);
+        if ($check['rehash']) {
+          config_update_admin(null, admin_password_hash($pass));
+        }
         $_SESSION["mikhmon"] = $user;
         write_audit_log($user, 'LOGIN_SUCCESS', 'User logged in successfully.');
         echo "<script>window.location='./admin.php?id=sessions'</script>";
       } else {
-        write_audit_log('system', 'LOGIN_FAILURE', "Failed login attempt for user '$user'");
+        write_audit_log('system', 'LOGIN_FAILURE', "Failed login attempt for user '" . preg_replace('/[^A-Za-z0-9._@-]/', '?', substr($user, 0, 64)) . "'");
         $error = '<div style="width: 100%; padding:5px 0px 5px 0px; border-radius:5px;" class="bg-danger"><i class="fa fa-ban"></i> Alert!<br>Invalid username or password.</div>';
       }
     }
@@ -157,16 +168,20 @@ if ($id == "login" || substr($url, -1) == "p") {
 } elseif ($id == "shutdown"  && !empty($session)) {
   include_once('./process/shutdown.php');
 } elseif ($id == "remove-session" && $session != "") {
+  csrf_verify_get();
   include_once('./include/menu.php');
-  $fc = file("./include/config.php" );
-  $f = fopen("./include/config.php", "w");
-  $q = "'";
-  $rem = '$data['.$q.$session.$q.']';
-  foreach ($fc as $line) {
-    if (!strstr($line, $rem))
-      fputs($f, $line);
+  if ($session !== 'mikhmon' && isset($data[$session])) {
+    $fc = file("./include/config.php");
+    $rem = "\$data['" . $session . "']";
+    $out = '';
+    foreach ($fc as $line) {
+      if (strncmp(ltrim($line), $rem, strlen($rem)) !== 0) {
+        $out .= $line;
+      }
+    }
+    file_put_contents("./include/config.php", $out, LOCK_EX);
+    write_audit_log($_SESSION['mikhmon'], 'REMOVE_SESSION', 'Removed router session: ' . preg_replace('/[^A-Za-z0-9._-]/', '?', $session));
   }
-  fclose($f);
   echo "<script>window.location='./admin.php?id=sessions'</script>";
 } elseif ($id == "about") {
   include_once('./include/menu.php');
@@ -177,11 +192,13 @@ if ($id == "login" || substr($url, -1) == "p") {
   session_destroy();
   echo "<script>window.location='./admin.php?id=login'</script>";
 } elseif ($id == "remove-logo" && $logo != ""  && !empty($session)) {
+  csrf_verify_get();
   include_once('./include/menu.php');
-  $logopath = "./img/";
-  $remlogo = $logopath . $logo;
-  unlink("$remlogo");
-  echo "<script>window.location='./admin.php?id=uplogo&session=" . $session . "'</script>";
+  $logo = basename((string)$logo);
+  if (preg_match('/^logo-[A-Za-z0-9._-]+\.png$/', $logo) && is_file("./img/" . $logo)) {
+    unlink("./img/" . $logo);
+  }
+  echo "<script>window.location='./admin.php?id=uplogo&session=" . rawurlencode($session) . "'</script>";
 } elseif ($id == "editor"  && !empty($session)) {
   include_once('./include/menu.php');
   include_once('./settings/vouchereditor.php');

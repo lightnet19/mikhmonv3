@@ -27,29 +27,27 @@ if (!isset($_SESSION["mikhmon"])) {
 
   if (isset($_POST['save'])) {
     csrf_verify();
-    $suseradm = ($_POST['useradm']);
-    $spassadm = encrypt($_POST['passadm']);
-    $logobt = ($_POST['logobt']);
-    $qrbt = ($_POST['qrbt']);
+    $suseradm = trim((string)($_POST['useradm'] ?? ''));
+    $spassadm = (string)($_POST['passadm'] ?? '');
+    $qrbt = (($_POST['qrbt'] ?? '') === 'enable') ? 'enable' : 'disable';
 
-    $cari = array('1' => "mikhmon<|<$useradm", "mikhmon>|>$passadm");
-    $ganti = array('1' => "mikhmon<|<$suseradm", "mikhmon>|>$spassadm");
+    if (!is_valid_admin_username($suseradm)) {
+      echo "<script>alert('Username admin hanya boleh huruf, angka, titik, garis bawah, @, dan tanda minus (maks. 64 karakter).')</script>";
+    } elseif ($spassadm !== '' && strlen($spassadm) < 8) {
+      echo "<script>alert('Password admin minimal 8 karakter.')</script>";
+    } else {
+      // Empty password field = keep the current password.
+      $newStored = ($spassadm !== '') ? admin_password_hash($spassadm) : null;
+      config_update_admin($suseradm, $newStored);
+      if ($suseradm !== $useradm) {
+        $_SESSION['mikhmon'] = $suseradm;
+      }
 
-    for ($i = 1; $i < 3; $i++) {
-      $file = file("./include/config.php");
-      $content = file_get_contents("./include/config.php");
-      $newcontent = str_replace((string)$cari[$i], (string)$ganti[$i], "$content");
-      file_put_contents("./include/config.php", "$newcontent");
+      write_audit_log($_SESSION['mikhmon'] ?? 'admin', 'UPDATE_ADMIN_SETTINGS', 'Updated admin username/password');
+
+      file_put_contents('./include/quickbt.php', '<?php $qrbt="' . $qrbt . '";?>', LOCK_EX);
+      echo "<script>window.location='./admin.php?id=sessions'</script>";
     }
-
-    write_audit_log($_SESSION['mikhmon'] ?? 'admin', 'UPDATE_ADMIN_SETTINGS', 'Updated admin username/password');
-  
-    $gen = '<?php $qrbt="' . $qrbt . '";?>';
-    $key = './include/quickbt.php';
-    $handle = fopen($key, 'w') or die('Cannot open file:  ' . $key);
-    $data = $gen;
-    fwrite($handle, $data);
-    echo "<script>window.location='./admin.php?id=sessions'</script>";
   }
 
 }
@@ -102,7 +100,7 @@ if (!isset($_SESSION["mikhmon"])) {
                                       <span class="connect pointer"  id="<?= $value; ?>"><i class="fa fa-external-link"></i> <?= $_open ?></span>&nbsp;
                                       <a href="./admin.php?id=settings&session=<?= $value; ?>"><i class="fa fa-edit"></i> <?= $_edit ?></a>&nbsp;
                                       <a href="javascript:void(0)" onclick="if(confirm('Are you sure to delete data <?= $value;
-                                      echo " (" . explode('%', $data[$value][4])[1] . ")"; ?>?')){loadpage('./admin.php?id=remove-session&session=<?= $value; ?>')}else{}"><i class="fa fa-remove"></i> <?= $_delete ?></a>
+                                      echo " (" . explode('%', $data[$value][4])[1] . ")"; ?>?')){loadpage('./admin.php?id=remove-session&session=<?= rawurlencode($value); ?>&csrf_token=<?= csrf_generate_token(); ?>')}else{}"><i class="fa fa-remove"></i> <?= $_delete ?></a>
                                     </span>
 
                                   </div>
@@ -128,14 +126,14 @@ if (!isset($_SESSION["mikhmon"])) {
             <div class="card-body">
       <table class="table table-sm">
         <tr>
-          <td class="align-middle"><?= $_user_name ?> </td><td><input class="form-control" id="useradm" type="text" size="10" name="useradm" title="User Admin" value="<?= $useradm; ?>" required="1"/></td>
+          <td class="align-middle"><?= $_user_name ?> </td><td><input class="form-control" id="useradm" type="text" size="10" name="useradm" title="User Admin" value="<?= h($useradm); ?>" required="1"/></td>
         </tr>
         <tr>
           <td class="align-middle"><?= $_password ?> </td>
           <td>
           <div class="input-group">
           <div class="input-group-11 col-box-10">
-                <input class="group-item group-item-l" id="passadm" type="password" size="10" name="passadm" title="Password Admin" value="<?= decrypt($passadm); ?>" required="1"/>
+                <input class="group-item group-item-l" id="passadm" type="password" size="10" name="passadm" title="Password Admin" value="" placeholder="Kosongkan jika tidak diubah" autocomplete="new-password"/>
               </div>
                 <div class="input-group-1 col-box-2">
                   <div class="group-item group-item-r pd-2p5 text-center align-middle">
@@ -149,7 +147,7 @@ if (!isset($_SESSION["mikhmon"])) {
           <td class="align-middle"><?= $_quick_print ?> QR</td>
           <td>
             <select class="form-control" name="qrbt">
-            <option><?= $qrbt ?></option>
+            <option><?= h($qrbt) ?></option>
               <option>enable</option>
               <option>disable</option>
             </select>
