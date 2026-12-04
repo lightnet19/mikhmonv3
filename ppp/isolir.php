@@ -87,6 +87,7 @@ $chk = $API->comm('/ppp/profile/print', array('?name' => $pppset['isolir_profile
 if (is_array($chk) && isset($chk[0]['.id'])) {
     $profileOk = true;
 }
+$profileNoList = $profileOk && (string)($chk[0]['address-list'] ?? '') !== PPP_ISOLIR_LIST;
 $cronCmd = '0 1 * * * php ' . realpath(__DIR__ . '/../tools/ppp-isolir.php') . ' >/dev/null 2>&1';
 $rstatus = ppp_redirect_status($API);
 $rcount = $rstatus['/ip/proxy/access'] + $rstatus['/ip/firewall/nat'] + $rstatus['/ip/firewall/filter'];
@@ -209,6 +210,9 @@ $rscript = $rproblem === null ? ppp_redirect_script($pppset, ppp_ros_major($API)
             <?= h(ppp_t('rules_none')) ?>
         <?php } ?>
     </p>
+    <?php if ($profileNoList) { ?>
+        <p class="text-warning"><i class="fa fa-warning"></i> <?= h(ppp_t('no_address_list')) ?></p>
+    <?php } ?>
     <?php if ($rproblem !== null) { ?>
         <p class="text-warning"><i class="fa fa-warning"></i> <?= h($rproblem) ?></p>
     <?php } else { ?>

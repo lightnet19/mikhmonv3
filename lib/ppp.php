@@ -60,6 +60,8 @@ function ppp_t($key) {
             'rules_installed' => 'Redirect rules on router', 'rules_none' => 'No redirect rules on the router yet.',
             'script_hint' => 'Or paste this script into the router terminal:', 'open_page' => 'Open payment page',
             'redirect_needs_profile' => 'The redirect needs isolation mode "Move to isolir profile".',
+            'proxy_in_use' => 'The router web proxy is already in use (port %d). The redirect was not installed so other proxy users are not affected; install it manually with care.',
+            'no_address_list' => 'The isolir profile does not put customers in address list "isolir": the redirect will not catch them.',
             'redirect_note' => 'Isolated customers: web (HTTP) requests open the payment page, phones show "Sign in to network"; HTTPS and other traffic are blocked; DNS and the Mikhmon server stay reachable.',
             'invalid_date' => 'Invalid due date.', 'disconnect_hint' => 'Active session will be disconnected so the change applies.',
         ),
@@ -100,6 +102,8 @@ function ppp_t($key) {
             'rules_installed' => 'Aturan pengalihan di router', 'rules_none' => 'Belum ada aturan pengalihan di router.',
             'script_hint' => 'Atau tempel skrip ini di terminal router:', 'open_page' => 'Buka halaman bayar',
             'redirect_needs_profile' => 'Pengalihan butuh cara isolir "Pindah ke profil isolir".',
+            'proxy_in_use' => 'Web proxy router sudah dipakai (port %d). Pengalihan tidak dipasang agar pengguna proxy lain tidak terganggu; pasang manual dengan hati-hati.',
+            'no_address_list' => 'Profil isolir tidak memasukkan pelanggan ke address-list "isolir": pengalihan tidak akan berlaku.',
             'redirect_note' => 'Pelanggan terisolir: akses web (HTTP) membuka halaman bayar, ponsel menampilkan "Login ke jaringan"; HTTPS dan lalu lintas lain diblokir; DNS dan server Mikhmon tetap bisa diakses.',
             'invalid_date' => 'Tanggal jatuh tempo tidak valid.', 'disconnect_hint' => 'Sesi aktif akan diputus agar perubahan berlaku.',
         ),
@@ -615,6 +619,11 @@ function ppp_redirect_problem($settings) {
     if ($settings['page_url'] === '') {
         return ppp_t('page_url') . '?';
     }
+    $host = (string)parse_url($settings['page_url'], PHP_URL_HOST);
+    if (filter_var($host, FILTER_VALIDATE_IP) !== false && $host !== $settings['server_ip']) {
+        // customers may only reach server_ip; any other address would be blocked or loop
+        return ppp_t('page_url') . ' ≠ ' . ppp_t('server_ip');
+    }
     return null;
 }
 
@@ -724,11 +733,19 @@ function ppp_redirect_apply($API, $settings) {
     }
     $errors = array();
     $major = ppp_ros_major($API);
-    ppp_redirect_remove($API);
 
-    // Web proxy: enable it on our port, or reuse the port it already runs on
+    // Web proxy. Its access rules cannot match an address list, so our "redirect everything"
+    // rule would hit every user of an existing proxy: refuse when the proxy is already in use
+    // by something else (it is "ours" when Mikhmon rules are present from a previous install).
     $px = $API->comm('/ip/proxy/print');
     $enabled = in_array((string)($px[0]['enabled'] ?? 'false'), array('true', 'yes'), true);
+    $ours = count(array_filter((array)$API->comm('/ip/proxy/access/print', array('?comment' => PPP_RULE_TAG)), function ($r) {
+        return isset($r['.id']);
+    })) > 0;
+    if ($enabled && !$ours) {
+        return array(sprintf(ppp_t('proxy_in_use'), (int)($px[0]['port'] ?? 0)));
+    }
+    ppp_redirect_remove($API);
     $port = (int)$settings['proxy_port'];
     if ($enabled && (int)($px[0]['port'] ?? 0) > 0) {
         $port = (int)$px[0]['port'];
@@ -740,8 +757,15 @@ function ppp_redirect_apply($API, $settings) {
     }
 
     foreach (ppp_redirect_rules($settings, $major, $port) as $menu => $rules) {
-        $existing = $API->comm($menu . '/print');
-        $firstId = (is_array($existing) && isset($existing[0]['.id'])) ? $existing[0]['.id'] : null;
+        // first static rule: RouterOS refuses to move a rule before dynamic ones
+        // (fasttrack counter dummy rule, hotspot rules, ...)
+        $firstId = null;
+        foreach ((array)$API->comm($menu . '/print') as $row) {
+            if (isset($row['.id']) && !in_array((string)($row['dynamic'] ?? 'false'), array('true', 'yes'), true)) {
+                $firstId = $row['.id'];
+                break;
+            }
+        }
         foreach ($rules as $rule) {
             $newId = $API->comm($menu . '/add', $rule);
             $err = ppp_trap_message($newId);
@@ -751,7 +775,10 @@ function ppp_redirect_apply($API, $settings) {
             }
             if ($firstId !== null) {
                 // place before the first existing rule, keeping our rules in order
-                $API->comm($menu . '/move', array('numbers' => $newId, 'destination' => $firstId));
+                $err = ppp_trap_message($API->comm($menu . '/move', array('numbers' => $newId, 'destination' => $firstId)));
+                if ($err !== null) {
+                    $errors[] = $menu . ' move: ' . $err;
+                }
             }
         }
     }

@@ -329,6 +329,21 @@ if (extension_loaded('curl')) {
     $nat = $P->comm('/ip/firewall/nat/print', array('?comment' => 'mikhmon-isolir'));
     check('existing proxy port reused', ($nat[0]['to-ports'] ?? '') === '3128');
     check('remove deletes only Mikhmon rules', ppp_redirect_remove($P) === 9 && count($P->comm('/ip/firewall/filter/print')) === 2 && count($P->comm('/ip/firewall/nat/print')) === 1);
+    // the proxy is now enabled (port 3128) without Mikhmon rules = used by the admin: refuse
+    $errs = ppp_redirect_apply($P, $rset);
+    check('proxy already used by admin -> refuse, nothing installed', count($errs) === 1 && strpos($errs[0], '3128') !== false
+        && count($P->comm('/ip/firewall/filter/print')) === 2 && count($P->comm('/ip/proxy/access/print')) === 0, json_encode($errs));
+    check('URL host must be the server IP', ppp_redirect_problem(array('page_url' => 'http://10.9.9.9/isolir/?session=rt1') + $rset) !== null
+        && ppp_redirect_problem(array('page_url' => 'http://mikhmon.lan/isolir/?session=rt1') + $rset) === null);
+    // dynamic rule first (RouterOS v7 fasttrack dummy rule): our rules go after it, before static admin rules
+    $P->comm('/ip/proxy/set', array('enabled' => 'false'));
+    $raw = json_decode(file_get_contents($pstate), true);
+    array_unshift($raw['ip/firewall/filter'], array('.id' => '*FFFFFFFE', 'chain' => 'forward', 'action' => 'passthrough', 'dynamic' => 'true', 'comment' => 'special dummy rule'));
+    file_put_contents($pstate, json_encode($raw));
+    check('apply with a dynamic first rule: no errors', ppp_redirect_apply($P, $rset) === array());
+    $order = array_map(function ($r) { return $r['comment'] ?? ''; }, $P->comm('/ip/firewall/filter/print'));
+    check('dynamic rule stays first, ours next, admin rules last', $order[0] === 'special dummy rule' && $order[1] === 'mikhmon-isolir' && $order[7] === 'mikhmon-isolir'
+        && $order[8] === 'admin-1' && $order[9] === 'admin-2', implode(' | ', $order));
 
     proc_terminate($pproc);
     proc_close($pproc);
