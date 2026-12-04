@@ -18,6 +18,19 @@ Format berdasarkan [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Aturan blokir akses web untuk `wa-gateway/`, `logs/`, `tools/`, `test/`, dotfiles (`.htaccess` + `nginx.conf`).
 - WA gateway: wajib `API_KEY` ≥ 32 karakter (tidak ada lagi key bawaan), default listen `127.0.0.1` (`HOST`), perbandingan key constant-time, validasi tipe input `/send`.
 
+- Proteksi CSRF terpusat (Fetch Metadata / Origin / Referer) untuk semua POST dan semua aksi GET (`remove-*`, `enable-*`, `disable-*`, `reset-*`, dll.). Cookie sesi `HttpOnly` + `SameSite=Lax`.
+- Parameter `session` wajib berupa router yang terdaftar; data router yang dapat dikendalikan klien/tamu (log hotspot, hostname DHCP, hosts, user aktif, cookies, user log, scheduler, daftar user) di-escape; halaman status voucher publik meng-escape input pengunjung.
+
+### Fixed
+- Mode REST API: edit/hapus/filter berdasarkan `.id`, tambah data (`PUT`), pesan error router, IP berformat `host:port`, halaman laporan (user log/penjualan), reboot/shutdown, halaman status publik dan info harga kini memakai mode REST.
+- Halaman status voucher publik dan info harga gagal login ke router setelah password router dimigrasi ke sodium (fungsi `decrypt()` ganda).
+- PHP 8: halaman tidak lagi error 500 saat router tidak terjangkau; ganti tema/bahasa tidak lagi merusak sisa halaman; pengaturan interface non-angka tidak merusak dashboard.
+- Halaman Notifikasi: tombol status/tes WhatsApp & Telegram kini berfungsi (respons JSON murni); QR WhatsApp dirender lokal (tidak lagi dikirim ke `api.qrserver.com`).
+- Opsi Live Report kini tersimpan (pemisah `@|@` vs `@!@`).
+
+### Tests
+- `php test/run.php`: 51 pemeriksaan otomatis (helper keamanan + klien REST terhadap mock RouterOS `test/mock_routeros_rest.php`), lulus di PHP 7.4 dan 8.3.
+
 ### Changed
 - Admin Settings: kolom password kosong = password tidak diubah; password tidak lagi ditampilkan di halaman.
 

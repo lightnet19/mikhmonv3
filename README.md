@@ -50,6 +50,12 @@
 > pengaturan notifikasi dari halaman **Settings > Notifications**.
 > Tidak perlu dibuat manual — halaman ini sudah handle fresh install.
 
+#### Menjalankan tes otomatis
+```bash
+php test/run.php
+```
+Tidak butuh dependensi tambahan (cukup ekstensi `curl`). Tes menjalankan mock RouterOS REST lokal (`test/mock_routeros_rest.php`).
+
 #### Download update.zip
 [update.zip](https://raw.githubusercontent.com/laksa19/laksa19.github.io/master/download/update.zip){:target="_blank"}
 
