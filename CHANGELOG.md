@@ -40,7 +40,7 @@ dengan menyalin folder; lihat README.
 - Opsi Live Report tersimpan (pemisah `@|@` vs `@!@`); AJAX notifikasi mengembalikan JSON murni; QR WhatsApp dirender lokal; pengecekan versi membaca `version.txt` fork ini.
 
 ### Tests / CI
-- `test/run.php`: 129 pemeriksaan (helper keamanan, klien REST & binary terhadap mock RouterOS, PPP, cron NOC & isolir), lulus di PHP 7.4, 8.1, 8.3.
+- `test/run.php`: 139 pemeriksaan (helper keamanan, klien REST & binary terhadap mock RouterOS, PPP, cron NOC & isolir, tanggal v6/v7), lulus di PHP 7.4, 8.1, 8.3.
 - Mock RouterOS REST (`test/mock_routeros_rest.php`) dan API binary (`test/mock_routeros_binary.php`).
 - GitHub Actions (`.github/workflows/ci.yml`): lint + tes di PHP 7.4/8.1/8.3, `node --check` WA gateway.
 
