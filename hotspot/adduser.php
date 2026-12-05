@@ -112,7 +112,7 @@ if (!isset($_SESSION["mikhmon"])) {
 				<option>all</option>
 				<?php $TotalReg = count($srvlist);
     for ($i = 0; $i < $TotalReg; $i++) {
-      echo "<option>" . $srvlist[$i]['name'] . "</option>";
+      echo "<option>" . h($srvlist[$i]['name']) . "</option>";
     }
     ?>
 			</select>
@@ -140,7 +140,7 @@ if (!isset($_SESSION["mikhmon"])) {
 			<select class="form-control" onchange="GetVP();"  id="uprof" name="profile" required="1">
 				<?php $TotalReg = count($getprofile);
     for ($i = 0; $i < $TotalReg; $i++) {
-      echo "<option>" . $getprofile[$i]['name'] . "</option>";
+      echo "<option>" . h($getprofile[$i]['name']) . "</option>";
     }
     ?>
 			</select>

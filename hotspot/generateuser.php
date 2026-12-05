@@ -394,7 +394,7 @@ date_default_timezone_set($_SESSION['timezone']);
 			}
 			$TotalReg = count($getprofile);
 			for ($i = 0; $i < $TotalReg; $i++) {
-				echo "<option>" . $getprofile[$i]['name'] . "</option>";
+				echo "<option>" . h($getprofile[$i]['name']) . "</option>";
 			}
 			?>
 			</select>
@@ -448,10 +448,10 @@ date_default_timezone_set($_SESSION['timezone']);
   	<td><?= $_date ?></td><td><?= $udate ?></td>
   </tr>
   <tr>
-  	<td><?= $_profile ?></td><td><?= $uprofile ?></td>
+  	<td><?= $_profile ?></td><td><?= h($uprofile) ?></td>
   </tr>
   <tr>
-  	<td><?= $_validity ?></td><td><?= $uvalid ?></td>
+  	<td><?= $_validity ?></td><td><?= h($uvalid) ?></td>
   <tr>
   	<td><?= $_time_limit ?></td><td><?= $utlimit ?></td>
   </tr>
@@ -459,13 +459,13 @@ date_default_timezone_set($_SESSION['timezone']);
   	<td><?= $_data_limit ?></td><td><?= $udlimit ?></td>
   </tr>
   <tr>
-  	<td><?= $_price ?></td><td><?= $uprice ?></td>
+  	<td><?= $_price ?></td><td><?= h($uprice) ?></td>
   </tr>
   <tr>
   	<td><?= $_selling_price ?></td><td><?= $suprice ?></td>
   </tr>
   <tr>
-  	<td><?= $_lock_user ?></td><td><?= $ulock ?></td>
+  	<td><?= $_lock_user ?></td><td><?= h($ulock) ?></td>
   </tr>
   <tr>
     <td colspan="2">

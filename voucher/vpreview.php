@@ -100,7 +100,7 @@ if ($currency == in_array($currency, $cekindo['indo'])) {
 <!DOCTYPE html>
 <html>
 	<head>
-		<title>Voucher-<?= $hotspotname . "-" . $getuprofile . "-" . $id; ?></title>
+		<title>Voucher-<?= h($hotspotname . "-" . $getuprofile . "-" . $id); ?></title>
 		<meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
 		<meta http-equiv="pragma" content="no-cache" />
     <link rel="icon" href="../img/favicon.png" />
