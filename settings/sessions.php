@@ -192,8 +192,8 @@ $(document).ready(function() {
     // do nothing
   } else {
     var rand = Math.floor((Math.random() * 999999999) + 1) * 128;
-    // Update check against this fork's verson.txt; remote text is inserted as text, never as HTML
-    $.getJSON("https://raw.githubusercontent.com/lightnet19/mikhmonv3/master/verson.txt?t=" + rand, function(data) {
+    // Update check against this fork's version.txt; remote text is inserted as text, never as HTML
+    $.getJSON("https://raw.githubusercontent.com/lightnet19/mikhmonv3/master/version.txt?t=" + rand, function(data) {
       var num = function(v) {
         var m = String(v || "").match(/(\d+)\.(\d+)/);
         return m ? parseInt(m[1], 10) * 1000 + parseInt(m[2], 10) : 0;
