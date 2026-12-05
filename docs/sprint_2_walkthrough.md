@@ -1,5 +1,7 @@
 # Sprint 2 Walkthrough — NOC Multi-Router Dashboard & Bandwidth Manager
 
+> **Dokumen historis (Sprint 2, Juli 2026).** Koreksi per v3.24: `verson.txt` kini `version.txt`; alert NOC kini juga lewat cron (`tools/noc-check.php`). Lihat [CHANGELOG](../CHANGELOG.md).
+
 In this sprint, we implemented a robust, asynchronous **NOC Multi-Router Dashboard** and a complete **Simple Queue QoS Manager** for Mikhmon v3, maintaining its zero-dependency, file-based architecture.
 
 ## 1. Key Accomplishments

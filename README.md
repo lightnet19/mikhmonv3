@@ -1,129 +1,248 @@
-### MIKHMON V3
+<div align="center">
 
-#### Pemasangan
+<img src="img/logo.png" alt="MIKHMON" width="110">
 
-Mikhmon tetap bisa dipasang dengan **menyalin folder** ini ke web server (PHP 7.4+
-dengan ekstensi `sodium` dan `curl` — tersedia di hampir semua PHP modern).
+# MIKHMON v3
 
-**Inti — cukup salin folder, tanpa command line:**
-1. Salin folder `mikhmonv3` ke web root, buka di browser.
-2. Pada instalasi baru, Mikhmon menampilkan **halaman setup**: buat username dan
-   password admin (tidak ada lagi password bawaan `1234`). Setelah itu langsung masuk.
-3. Tambah router dari menu, mulai kelola hotspot.
+**Manajemen Hotspot & PPPoE MikroTik berbasis web — ringan, tinggal salin folder.**
 
-File `include/config.php`, `include/.key.php`, `include/notif_config.php`, dan
-`include/ppp_config.php` **dibuat otomatis** saat dibutuhkan — tidak perlu dibuat manual.
-Grafik (Highcharts) sudah disertakan lokal, jadi berfungsi tanpa koneksi internet.
+[![CI](https://github.com/lightnet19/mikhmonv3/actions/workflows/ci.yml/badge.svg)](https://github.com/lightnet19/mikhmonv3/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/lightnet19/mikhmonv3?label=release&color=2ea44f)](https://github.com/lightnet19/mikhmonv3/releases)
+[![PHP](https://img.shields.io/badge/PHP-7.4%20%E2%80%93%208.3-777bb4)](#kompatibilitas)
+[![RouterOS](https://img.shields.io/badge/RouterOS-v6%20%2B%20v7-1f6feb)](#kompatibilitas)
+[![License](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
 
-> Pengguna tanpa browser di server (atau ingin set dari terminal) bisa memakai:
-> ```bash
-> php tools/set-admin-password.php
-> ```
+[Pasang](#-pemasangan-cepat) ·
+[Fitur](#-fitur) ·
+[Keamanan](#-keamanan) ·
+[PPP/PPPoE](#-pppoe--isolir-otomatis) ·
+[Kompatibilitas](#kompatibilitas) ·
+[Changelog](CHANGELOG.md)
 
-**Amankan akses web** (disarankan sebelum dibuka ke internet): pastikan `wa-gateway/`,
-`logs/`, `tools/`, `test/`, dan file berawalan titik tidak bisa diakses dari browser.
-Apache: `.htaccess` sudah disertakan (butuh `AllowOverride All`/`FileInfo`; default
-XAMPP/Laragon/cPanel). Nginx: lihat blok `deny` di `nginx.conf`. Jangan membuka Mikhmon
-langsung ke internet tanpa HTTPS dan pembatasan akses (VPN/firewall).
+</div>
 
-#### Fitur tambahan (butuh langkah di luar salin folder)
+> Fork dari [`laksa19/mikhmonv3`](https://github.com/laksa19/mikhmonv3) (Laksamadi Guko) dengan
+> pengerasan keamanan, modul **PPP/PPPoE**, dukungan **RouterOS v6 + v7**, tes otomatis, dan CI.
+> Kode inti sengaja dijaga dekat dengan upstream agar tetap bisa dipasang dengan **menyalin folder**.
 
-Semuanya opsional; inti tetap jalan tanpa ini.
+---
+
+## 🚀 Pemasangan cepat
+
+Butuh: web server + **PHP 7.4+** dengan ekstensi `sodium` dan `curl` (ada di hampir semua PHP modern).
+
+| | Langkah |
+|:-:|---|
+| **1** | Salin folder `mikhmonv3` ke web root server Anda |
+| **2** | Buka di browser — pada instalasi baru muncul **halaman setup** |
+| **3** | Buat username & password admin (tanpa password bawaan) → langsung masuk |
+| **4** | Tambah router dari menu, lalu mulai kelola hotspot |
+
+File `include/config.php`, `.key.php`, `notif_config.php`, dan `ppp_config.php` **dibuat otomatis**.
+Grafik (Highcharts) sudah ikut terpasang lokal, jadi berfungsi **tanpa internet**.
+
+<details>
+<summary><b>Tanpa browser di server? Set password dari terminal</b></summary>
+
+```bash
+php tools/set-admin-password.php
+```
+</details>
+
+<details>
+<summary><b>⚠️ Upgrade dari ≤ v3.23 lewat <code>git pull</code></b></summary>
+
+`include/config.php` tidak lagi dilacak Git, jadi `git pull` biasa akan menolak (atau menghapus file itu).
+Jalankan sekali dari folder Mikhmon:
+
+```bash
+cp include/config.php include/config.php.bak
+git rm --cached include/config.php
+git pull
+```
+
+`config.php` tetap di tempat dan password admin lama tetap berlaku. Hapus `config.php.bak` setelah berhasil.
+</details>
+
+<details>
+<summary><b>🔒 Amankan akses web sebelum dibuka ke internet</b></summary>
+
+- Pastikan `wa-gateway/`, `logs/`, `tools/`, `test/`, dan file berawalan titik **tidak bisa diakses** dari browser.
+- **Apache:** `.htaccess` sudah disertakan (butuh `AllowOverride All` atau `FileInfo`; default XAMPP/Laragon/cPanel).
+- **Nginx:** lihat blok `deny` di `nginx.conf`.
+- Jangan membuka Mikhmon langsung ke internet tanpa **HTTPS** dan pembatasan akses (VPN/firewall).
+</details>
+
+---
+
+## ✨ Fitur
+
+| | Fitur | Keterangan |
+|:-:|---|---|
+| 🎫 | **Voucher hotspot** | Generate, cetak (biasa/QR/kecil), quick print, template voucher |
+| 👥 | **User & profil** | Tambah/edit/hapus, batas waktu & kuota, masa aktif, harga, kunci MAC |
+| 📊 | **Laporan** | Penjualan harian/bulanan, resume + grafik, user log, live report, ekspor |
+| 🖥️ | **Dashboard & NOC** | Resource router, log hotspot, banyak router sekaligus |
+| 🌐 | **PPP / PPPoE** | User, profil, sesi aktif, jatuh tempo, **isolir otomatis** |
+| 🔔 | **Notifikasi** | WhatsApp (anti-ban) & Telegram untuk alert router |
+| 🔌 | **Mode API ganda** | API binary (port 8728) **dan** REST API (RouterOS v7) |
+| 🌍 | **Multi bahasa** | Indonesia, English, Español, Türkçe, Tagalog |
+
+---
+
+## 🌐 PPPoE & isolir otomatis
+
+Menu **PPP / PPPoE**: User PPP, Profil PPP, PPP Aktif, dan **Isolir**. Server PPPoE tetap diatur di Winbox.
+
+| Fitur | Cara kerja |
+|---|---|
+| **Jatuh tempo** | Disimpan di router, di komentar secret sebagai tag `[mk:due=2026-12-31]` — tetap utuh saat diedit dari Winbox |
+| **Isolir** | Lewat jatuh tempo (+ masa tenggang) → pindah ke profil `isolir` (profil asal dicatat) atau dinonaktifkan, sesi diputus |
+| **Perpanjang** | Menggeser jatuh tempo dan **otomatis membuka isolir** |
+| **Halaman bayar** | Pelanggan terisolir diarahkan ke halaman "silakan bayar" (`isolir/`): info rekening, tombol konfirmasi WhatsApp, jatuh tempo |
+| **Pengalihan di router** | Pasang/hapus aturan web-proxy + NAT + filter dari **PPP › Isolir** (atau salin skrip RouterOS) |
+| **Otomatis harian** | Cron `tools/ppp-isolir.php` + ringkasan & pengingat H-n ke WhatsApp/Telegram |
+
+Uji dulu **tanpa mengubah apa pun** (menampilkan siapa yang akan diisolir):
+
+```bash
+php tools/ppp-isolir.php --dry-run
+```
+
+Lalu jadwalkan harian lewat cron (lihat [Fitur tambahan](#-fitur-tambahan-butuh-langkah-di-luar-salin-folder)):
+
+```text
+0 1 * * * php /var/www/mikhmon/tools/ppp-isolir.php >/dev/null 2>&1
+```
+
+> Ponsel/laptop pelanggan otomatis menampilkan notifikasi **"Login ke jaringan"** yang membuka halaman bayar.
+> HTTPS tidak bisa dialihkan tanpa peringatan sertifikat, karena itu HTTPS diblokir (bukan dialihkan).
+
+---
+
+## 🧩 Fitur tambahan (butuh langkah di luar salin folder)
+
+Semuanya **opsional** — inti tetap jalan tanpa ini.
 
 | Fitur | Yang perlu disiapkan |
 |---|---|
-| **WhatsApp Gateway** | `cd wa-gateway && npm install`, isi `wa-gateway/.env` (`API_KEY` acak ≥ 32 karakter), jalankan sebagai layanan Node. |
-| **Alert NOC** (router mati, CPU/memori tinggi) | Entri cron: `* * * * * php /path/mikhmon/tools/noc-check.php >/dev/null 2>&1` |
-| **Isolir otomatis PPP** | Entri cron: `0 1 * * * php /path/mikhmon/tools/ppp-isolir.php >/dev/null 2>&1` |
-| **Redirect halaman bayar isolir** | Pasang aturan di RouterOS dari menu **PPP > Isolir** (atau salin skrip yang ditampilkan). |
+| **WhatsApp Gateway** | `cd wa-gateway && npm install`, isi `wa-gateway/.env` (`API_KEY` acak ≥ 32 karakter), jalankan sebagai layanan Node |
+| **Alert NOC** (router mati, CPU/memori tinggi) | Cron: `* * * * * php /path/mikhmon/tools/noc-check.php >/dev/null 2>&1` |
+| **Isolir otomatis PPP** | Cron: `0 1 * * * php /path/mikhmon/tools/ppp-isolir.php >/dev/null 2>&1` |
+| **Pengalihan halaman bayar** | Pasang aturan di RouterOS dari **PPP › Isolir** |
 
-> **⚠️ Upgrade dari versi ≤ v3.23 via `git pull`:** `include/config.php` tidak lagi dilacak Git.
-> `git pull` biasa akan **menolak** (jika router sudah pernah ditambahkan) atau **menghapus** file itu.
-> Jalankan urutan ini sekali saja, dari folder Mikhmon:
-> ```bash
-> cp include/config.php include/config.php.bak
-> git rm --cached include/config.php
-> git pull
-> ```
-> `config.php` tetap di tempat dan password admin lama tetap berlaku. Hapus `include/config.php.bak` setelah berhasil.
+<details>
+<summary><b>Cron NOC — detail (Linux & Windows)</b></summary>
 
-> **Membandingkan dengan upstream.** Fork ini berbasis `laksa19/mikhmonv3`. Dari 100 file
-> PHP upstream, hanya sebagian kecil yang diubah (keamanan + kompatibilitas PHP 8); sisanya
-> sama. Untuk melihat perbedaannya: `git diff <commit-upstream>..HEAD`.
-
-#### Keamanan
-Dibanding upstream, fork ini menambah pengerasan berikut (detail di CHANGELOG v3.24):
-- Password admin disimpan sebagai hash (`password_hash`), tanpa password bawaan; setup via halaman web saat instalasi baru.
-- Proteksi CSRF (asal-sama) pada semua aksi; cookie sesi `HttpOnly`+`SameSite`.
-- Escaping keluaran untuk data dari tamu hotspot maupun dari router (anti-XSS).
-- Password router dienkripsi (`sodium`/`openssl`); `include/config.php` tidak dilacak Git.
-- Rate limit login, audit log (`logs/audit.log`), security headers + CSP, dan blokir akses web ke folder sensitif.
-- WA Gateway wajib `API_KEY` kuat dan default hanya `127.0.0.1`.
-
-#### Modul PPP / PPPoE + isolir otomatis
-Menu **PPP / PPPoE**: User PPP (tambah, edit, enable/disable, hapus), Profil PPP (paket kecepatan), PPP Aktif, dan **Isolir**.
-
-- **Jatuh tempo** per pelanggan disimpan di router, di komentar secret PPP sebagai tag
-  `[mk:due=2026-12-31]`, jadi tetap utuh walau diedit dari Winbox. Teks komentar lain tidak terganggu.
-- **Isolir**: pelanggan yang lewat jatuh tempo (+ masa tenggang) dipindah ke profil `isolir` (profil asal dicatat
-  di tag) atau dinonaktifkan, lalu sesinya diputus. **Perpanjang** menggeser jatuh tempo dan otomatis membuka isolir.
-  Jika jatuh tempo diubah ke tanggal yang belum lewat, isolir juga dibuka otomatis.
-- Halaman **PPP > Isolir**: aktifkan per router, pilih cara isolir, masa tenggang, pengingat H-n, buat profil `isolir`
-  (128k/128k, address-list `isolir` — bisa dipakai aturan firewall/redirect halaman pemberitahuan), pratinjau, dan jalankan manual.
-- **Halaman "silakan bayar"** (`isolir/?session=<router>`, publik): menampilkan nama ISP, instruksi pembayaran,
-  tombol konfirmasi via WhatsApp, dan — bila Mikhmon bisa melihat IP pelanggan (tanpa NAT di antaranya) — username serta
-  tanggal jatuh tempo pelanggan tersebut. Atur di **PPP > Isolir > Halaman bayar & pengalihan**.
-- **Pengalihan di router**: tombol *Pasang pengalihan di router* (atau salin skrip RouterOS yang ditampilkan) membuat:
-  web proxy yang menjawab setiap request dengan redirect ke halaman bayar, NAT yang mengalihkan HTTP dari address-list
-  `isolir` ke proxy tersebut, dan filter yang hanya mengizinkan DNS + server Mikhmon untuk pelanggan terisolir (HTTPS dan
-  lalu lintas lain ditolak). Ponsel/laptop otomatis menampilkan notifikasi *"Login ke jaringan"* yang membuka halaman bayar.
-  Semua aturan berkomentar `mikhmon-isolir` dan diletakkan di atas aturan lain; hanya berlaku untuk IP di address-list
-  `isolir`. Tombol *Hapus aturan pengalihan* menghapus semuanya (web proxy dibiarkan aktif).
-  HTTPS tidak dapat dialihkan tanpa peringatan sertifikat — itu sebabnya HTTPS diblokir, bukan dialihkan.
-- Isolir otomatis harian lewat cron (ringkasan + pengingat dikirim ke WhatsApp/Telegram sesuai **Settings > Notifications**):
-```
-0 1 * * * php /var/www/mikhmon/tools/ppp-isolir.php >/dev/null 2>&1
-```
-Cek tanpa mengubah apa pun: `php tools/ppp-isolir.php --dry-run`.
-
-#### Monitoring NOC otomatis (cron)
-Alert router mati/hidup kembali, CPU tinggi, dan memori tinggi (Telegram/WhatsApp, diatur di **Settings > Notifications**)
+Alert router mati/hidup kembali, CPU tinggi, dan memori tinggi (Telegram/WhatsApp, diatur di **Settings › Notifications**)
 dikirim oleh `tools/noc-check.php`, jadi tetap jalan walau halaman NOC tidak dibuka.
 
-Linux (jalankan sebagai user web server agar bisa menulis ke `logs/`), cek tiap menit:
+**Linux** — jalankan sebagai user web server agar bisa menulis ke `logs/`:
+
 ```bash
 sudo crontab -u www-data -e
-```
-lalu tambahkan baris:
-```
+# tambahkan:
 * * * * * php /var/www/mikhmon/tools/noc-check.php >/dev/null 2>&1
 ```
-Windows (XAMPP): Task Scheduler → program `C:\xampp\php\php.exe`, argumen `C:\xampp\htdocs\mikhmon\tools\noc-check.php`, ulangi tiap 1 menit.
+
+**Windows (XAMPP)** — Task Scheduler: program `C:\xampp\php\php.exe`, argumen
+`C:\xampp\htdocs\mikhmon\tools\noc-check.php`, ulangi tiap 1 menit.
 
 Cek manual: `php tools/noc-check.php --verbose` (opsi: `--session=NAMA`, `--timeout=DETIK`).
 Alert dikirim sekali per perubahan status; alert CPU/memori dibatasi sekali per 5 menit per router.
+</details>
 
-#### Menjalankan tes otomatis
+---
+
+## 🔒 Keamanan
+
+Dibanding upstream, fork ini menambah pengerasan berikut (detail di [CHANGELOG](CHANGELOG.md)):
+
+- 🔑 Password admin disimpan sebagai **hash** (`password_hash`), tanpa password bawaan; setup via halaman web.
+- 🧱 **CSRF**: semua aksi memeriksa asal permintaan; cookie sesi `HttpOnly` + `SameSite`.
+- 🧼 **Anti-XSS**: keluaran data dari tamu hotspot maupun dari router di-escape.
+- 🔐 Password router **dienkripsi** (`sodium`/`openssl`); `include/config.php` tidak dilacak Git.
+- 🚦 Rate limit login, **audit log** (`logs/audit.log`), security headers + CSP, dan blokir akses web ke folder sensitif.
+- 📲 **WA Gateway** wajib `API_KEY` kuat dan secara default hanya mendengarkan `127.0.0.1`.
+
+---
+
+## Kompatibilitas
+
+| Komponen | Didukung |
+|---|---|
+| **RouterOS** | v6 dan v7 — API binary (port 8728) dan **REST API** (v7+) |
+| **PHP** | 7.4 hingga 8.3 (CI memeriksa 7.4, 8.1, 8.3) |
+| **Web server** | Apache, Nginx (teruji), PHP built-in server |
+| **Tanggal kedaluwarsa** | Format v6 (`nov/28/2026`) dan v7 ISO (`2026-11-28`) |
+
+> **Catatan RouterOS v7:** monitor auto-expiry sudah mengenali tanggal ISO, tetapi skrip RouterOS tidak bisa diuji
+> otomatis. Uji dengan satu user percobaan di router v7 sebelum mengandalkannya untuk pelanggan.
+
+---
+
+## 🧪 Pengembangan & tes
+
 ```bash
-php test/run.php
+php test/run.php     # 139 pemeriksaan, tanpa dependensi tambahan (cukup ekstensi curl)
 ```
-Tidak butuh dependensi tambahan (cukup ekstensi `curl`). Tes menjalankan mock RouterOS lokal untuk **REST**
-(`test/mock_routeros_rest.php`) dan **API binary port 8728** (`test/mock_routeros_binary.php`).
-GitHub Actions (`.github/workflows/ci.yml`) menjalankan lint + tes ini di PHP 7.4, 8.1, dan 8.3 setiap push/PR.
 
-#### Download update.zip
-[update.zip](https://raw.githubusercontent.com/laksa19/laksa19.github.io/master/download/update.zip){:target="_blank"}
+Tes menjalankan mock RouterOS lokal untuk **REST** (`test/mock_routeros_rest.php`) dan
+**API binary** (`test/mock_routeros_binary.php`). GitHub Actions (`.github/workflows/ci.yml`)
+menjalankan lint + tes di PHP 7.4, 8.1, dan 8.3 pada setiap push/PR.
 
-### Changelog
+<details>
+<summary><b>Struktur folder</b></summary>
 
-#### Update 12-05 2026 V3.24 (Hardening, PPP/PPPoE, Setup Web)
-- Pengerasan keamanan menyeluruh: password admin hash + setup web, CSRF, anti-XSS, blokir path sensitif (lihat bagian Keamanan & CHANGELOG).
-- Modul **PPP / PPPoE** + **isolir otomatis** + **halaman "silakan bayar"** + pengalihan router.
-- **Alert NOC via cron**; mode **REST API** diperbaiki; **API binary** tidak lagi memotong nilai ber-`=`.
-- Grafik Highcharts lokal (tanpa internet); halaman gagal-cepat saat router mati.
-- **129 tes otomatis** + CI GitHub Actions (PHP 7.4/8.1/8.3); mock RouterOS REST & binary.
-- Instalasi tetap cukup **salin folder** → buka browser → setup.
+```text
+mikhmonv3/
+├── index.php, admin.php      # titik masuk (router terpilih / admin)
+├── hotspot/ report/ voucher/ # hotspot, laporan, cetak voucher
+├── ppp/                      # halaman PPP/PPPoE (butuh login)
+├── isolir/                   # halaman "silakan bayar" (publik)
+├── dashboard/ qos/ traffic/  # dashboard, NOC, simple queue, monitor trafik
+├── settings/ include/        # pengaturan, config, menu, setup awal
+├── lib/                      # security, API binary/REST, ppp, noc, notifikasi
+├── tools/                    # CLI & cron (set password, NOC, isolir)
+├── wa-gateway/               # gateway WhatsApp (Node.js, opsional)
+├── test/                     # tes otomatis + mock RouterOS
+└── docs/                     # arsitektur, kontribusi, catatan pengembangan
+```
+</details>
 
+Dokumentasi lanjutan: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) · [`CHANGELOG.md`](CHANGELOG.md)
+
+---
+
+## 📦 Unduh
+
+Ambil versi terbaru dari halaman [**Releases**](https://github.com/lightnet19/mikhmonv3/releases)
+(atau *Code › Download ZIP* untuk `master`).
+
+## 🙏 Kredit & lisensi
+
+Mikhmon dibuat oleh **Laksamadi Guko** — upstream: [`laksa19/mikhmonv3`](https://github.com/laksa19/mikhmonv3).
+Terima kasih juga kepada para kontributor terjemahan (Spanyol, Turki, dan lainnya).
+Dirilis di bawah [GNU General Public License v2](LICENSE).
+
+---
+
+## 📝 Changelog
+
+### v3.24 — 2026-12-05 &nbsp; *(Hardening, PPP/PPPoE, RouterOS v6 + v7)*
+
+- 🛡️ Pengerasan keamanan menyeluruh: password admin hash + setup web, CSRF, anti-XSS, blokir path sensitif.
+- 🌐 Modul **PPP/PPPoE** + **isolir otomatis** + **halaman "silakan bayar"** + pengalihan router.
+- 🔔 **Alert NOC via cron**; mode **REST API** diperbaiki; **API binary** tidak lagi memotong nilai ber-`=`.
+- 📅 Dukungan tanggal kedaluwarsa **RouterOS v6 dan v7**.
+- 📈 Grafik Highcharts lokal (tanpa internet); halaman gagal-cepat saat router mati.
+- 🧪 **139 tes otomatis** + CI GitHub Actions (PHP 7.4/8.1/8.3); mock RouterOS REST & binary.
+- 📦 Instalasi tetap cukup **salin folder** → buka browser → setup.
+
+Rincian lengkap: [CHANGELOG.md](CHANGELOG.md).
+
+<details>
+<summary><b>Riwayat versi sebelumnya (v3.23 dan lebih lama)</b></summary>
 
 #### Update 07-13 2026 V3.23 (Anti-Ban & Hotspot Fix)
 1. **WhatsApp Anti-Ban Protection Suite**:
@@ -359,3 +478,5 @@ Panduan, https://laksa19.github.io/printBT.html
 2. Penambahan Parent Queue di Add dan Edit User Profile (Bagaimana cara penggunaannya? silakan pelajari Simple Queue Mikrotik).
 3. Penyesuaian format Data Limit user menjadi Byte Binary ([base 2](https://www.gbmb.org/gigabytes)).
 4. Reformat Uptime.
+
+</details>

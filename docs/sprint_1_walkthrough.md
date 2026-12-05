@@ -1,5 +1,7 @@
 # Walkthrough — Sprint 1: Security Hardening & REST API Integration
 
+> **Dokumen historis (Sprint 1, Juli 2026).** Koreksi per v3.24: `lib/api_factory.php` tidak dibuat (pemilihan mode ada di `RouterosAPI`); escaping keluaran dan CSRF untuk semua aksi baru dilengkapi di Sprint 4; `verson.txt` kini `version.txt`. Lihat [CHANGELOG](../CHANGELOG.md).
+
 Sprint 1 untuk MIKHMON v3 Revitalisasi 2026 telah diselesaikan sepenuhnya. Semua fitur keamanan utama dan mode integrasi RouterOS REST API baru kini telah siap digunakan dan diuji.
 
 ---

@@ -1,10 +1,10 @@
 # Product Requirements Document (PRD)
 ## MIKHMON v3 — Revitalisasi & Pengembangan 2026
 
-**Versi Dokumen:** 1.0.0  
-**Tanggal:** 2026-07-12  
+**Versi Dokumen:** 1.1.0  
+**Tanggal awal:** 2026-07-12 · **Diperbarui:** 2026-12-05 (v3.24)  
 **Author:** lightnet19 (fork dari laksa19/mikhmonv3)  
-**Status:** Active
+**Status:** Active — v3.24 dirilis; lihat [Status per v3.24](#9-status-per-v324)
 
 ---
 
@@ -34,7 +34,7 @@ Proyek ini bertujuan merevitalisasi MIKHMON agar **relevan, aman, dan powerful**
 ### 2.2 Non-Goals (Tidak Dikerjakan)
 - ❌ Migrasi ke framework modern (React, Vue, Next.js) — melanggar prinsip copy-paste deployment
 - ❌ Membutuhkan database eksternal (MySQL, PostgreSQL) — tetap file-based
-- ❌ Membutuhkan build tools (npm, Composer) — tetap plain PHP
+- ❌ Membutuhkan build tools (npm, Composer) untuk **inti** aplikasi — tetap plain PHP. (Fitur opsional WA Gateway memakai Node.js/npm dan tidak wajib.)
 - ❌ Mengubah struktur URL/routing yang ada — backward compatibility dijaga
 
 ---
@@ -104,7 +104,9 @@ Proyek ini bertujuan merevitalisasi MIKHMON agar **relevan, aman, dan powerful**
   Library baru `lib/routeros_rest_api.class.php` untuk komunikasi via HTTP REST (ROS 7.1+).
 
 - **F-002-B: API Factory**  
-  `lib/api_factory.php` yang memilih antara binary API (lama) atau REST API berdasarkan setting.
+  Memilih antara binary API (lama) atau REST API berdasarkan setting.  
+  *Realisasi:* tidak dibuat sebagai `lib/api_factory.php` terpisah; pemilihan mode dilakukan di kelas pembungkus
+  `RouterosAPI` (`lib/routeros_api.class.php`).
 
 - **F-002-C: Settings UI**  
   Tambah pilihan API Mode di halaman Session Settings dengan toggle yang rapi (tampil/sembunyikan field relevan via JavaScript).
@@ -144,9 +146,12 @@ Proyek ini bertujuan merevitalisasi MIKHMON agar **relevan, aman, dan powerful**
 **Estimasi:** 1.5 minggu
 
 - Dark mode toggle (CSS variables, tanpa build step)
-- Upgrade Font Awesome 4.x → 6.x (CDN)
+- Upgrade Font Awesome 4.x → 6.x
 - Mobile-responsive improvement
-- Upgrade Highcharts ke versi terbaru (via CDN)
+- Highcharts
+
+> *Realisasi:* Font Awesome dan Highcharts (v8.2.0) dimuat **lokal** (`css/font-awesome/`, `js/highcharts/`), bukan CDN,
+> agar aplikasi berfungsi tanpa internet — sejalan dengan prinsip "zero dependency deployment".
 
 #### F-006: Notifikasi Modern
 **Prioritas:** SEDANG  
@@ -154,25 +159,63 @@ Proyek ini bertujuan merevitalisasi MIKHMON agar **relevan, aman, dan powerful**
 **Catatan:** Fork-only (tidak di-PR ke upstream karena terlalu region-specific)
 
 - Telegram Bot integration
-- WhatsApp API (Fonnte/Wablas)
+- WhatsApp (*realisasi:* gateway Baileys sendiri di `wa-gateway/`, dengan perlindungan anti-ban, bukan Fonnte/Wablas)
 - Konfigurasi event trigger per threshold
+
+---
+
+### 5.4 Sprint 4 — Hardening, PPP/PPPoE & Kesiapan Produksi (v3.24)
+
+Ditambahkan setelah audit penuh terhadap fork pada Desember 2026.
+
+#### F-007: Hardening Lanjutan (Wajib)
+**Prioritas:** KRITIS
+
+- Password admin ter-hash (`password_hash`), tanpa password bawaan; **setup awal lewat browser** (tanpa shell).
+- Proteksi CSRF **terpusat** (Fetch Metadata/Origin/Referer) untuk semua POST dan aksi GET; cookie sesi `HttpOnly`/`SameSite`.
+- Escaping keluaran untuk data dari tamu hotspot dan dari router; validasi parameter `session`.
+- Penulisan `include/config.php` divalidasi/di-escape; `config.php` tidak dilacak Git.
+- Blokir akses web ke folder sensitif; WA Gateway wajib `API_KEY` kuat dan default hanya `127.0.0.1`.
+
+#### F-008: Modul PPP / PPPoE + Isolir Otomatis
+**Prioritas:** TINGGI
+
+- User PPP, profil, sesi aktif; **jatuh tempo** per pelanggan disimpan sebagai tag di komentar secret (data tetap di router).
+- Isolir otomatis (cron) + halaman publik **"silakan bayar"** + pengalihan di router (RouterOS v6 dan v7).
+- Perpanjang membuka isolir; ringkasan dan pengingat ke WhatsApp/Telegram.
+
+#### F-009: Monitoring NOC via Cron
+**Prioritas:** TINGGI
+
+- `tools/noc-check.php` mengirim alert router mati/hidup, CPU dan memori tinggi tanpa perlu halaman NOC terbuka.
+
+#### F-010: Dukungan RouterOS v6 + v7
+**Prioritas:** TINGGI
+
+- Tanggal kedaluwarsa dibaca dalam format v6 (`nov/28/2026`) dan v7 ISO (`2026-11-28`) di PHP maupun skrip monitor `bgservice`.
+
+#### F-011: Kualitas & Otomasi
+**Prioritas:** SEDANG
+
+- `test/run.php` (139 pemeriksaan) dengan mock RouterOS REST dan binary; CI GitHub Actions di PHP 7.4/8.1/8.3.
+- README disusun ulang: pemasangan inti (salin folder) dipisah dari fitur tambahan.
 
 ---
 
 ## 6. Persyaratan Non-Fungsional
 
 ### 6.1 Kompatibilitas
-- **PHP**: 7.4 minimum, 8.0+ recommended
+- **PHP**: 7.4 minimum, 8.x recommended (CI memeriksa 7.4, 8.1, 8.3)
 - **PHP Extensions**: `curl`, `sodium` (tersedia default di PHP 7.2+/8.x)
 - **Web Server**: Apache, Nginx, atau PHP built-in server
-- **RouterOS**: 6.x dan 7.x (binary API), 7.1+ (REST API)
+- **RouterOS**: 6.x dan 7.x (binary API), 7.1+ (REST API); tanggal kedaluwarsa format v6 dan v7
 - **Browser**: Chrome 90+, Firefox 88+, Edge 90+ (tidak support IE)
 
 ### 6.2 Keamanan
 - Tidak ada plain-text password di config file
 - Semua input dari user di-sanitize sebelum digunakan
 - Semua output di-escape sebelum ditampilkan
-- CSRF token wajib untuk semua state-changing request
+- Semua state-changing request wajib lolos pemeriksaan asal permintaan (same-origin) dan/atau token CSRF
 - Log audit tersimpan dan tidak bisa diakses via HTTP langsung
 
 ### 6.3 Performance
@@ -200,13 +243,28 @@ Proyek ini bertujuan merevitalisasi MIKHMON agar **relevan, aman, dan powerful**
 
 ## 8. Definisi Sukses
 
-Sprint 1 dianggap berhasil jika:
-- [ ] Semua form POST terlindungi CSRF token
-- [ ] Password router di-enkripsi dengan sodium (soft-migrate dari XOR lama)
-- [ ] Login memiliki rate limiting yang berfungsi
-- [ ] REST API mode bisa diaktifkan dan digunakan untuk semua fitur hotspot
-- [ ] Audit log mencatat semua aksi penting
-- [ ] Tidak ada regression: semua fitur v3.20 tetap berfungsi normal
+Sprint 1 dianggap berhasil jika (status per v3.24):
+- [x] Semua form POST terlindungi — pemeriksaan terpusat di `index.php`/`admin.php` (sejak v3.24)
+- [x] Password router di-enkripsi dengan sodium (soft-migrate dari XOR lama)
+- [x] Login memiliki rate limiting yang berfungsi (dan di-reset setelah login berhasil)
+- [~] REST API mode bisa diaktifkan dan digunakan untuk fitur hotspot — **teruji terhadap mock RouterOS**, belum pada RouterOS sungguhan
+- [x] Audit log mencatat aksi penting
+- [~] Tidak ada regression: alur v3.20 diuji lewat browser (REST dan binary, terhadap mock); belum dikonfirmasi di router nyata
+
+Legenda: `[x]` terbukti oleh tes/CI · `[~]` terbukti sebagian (lihat catatan).
+
+---
+
+## 9. Status per v3.24
+
+| Area | Status |
+|---|---|
+| Rilis | v3.24 (2026-12-05); CI hijau di PHP 7.4/8.1/8.3 |
+| Tes otomatis | 139 pemeriksaan (`php test/run.php`) |
+| Router sungguhan | **Belum diuji** — semua verifikasi memakai mock RouterOS dan browser |
+| Perlu divalidasi operator | Auto-expiry (`bgservice`) untuk tanggal v7, pengalihan isolir di perangkat nyata |
+
+Daftar pekerjaan berikutnya ada di [ROADMAP.md](ROADMAP.md#backlog-berikutnya).
 
 ---
 

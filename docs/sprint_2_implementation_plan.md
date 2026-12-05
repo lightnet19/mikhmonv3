@@ -1,5 +1,7 @@
 # Rencana Implementasi — Sprint 2: Feature Value (v3.22)
 
+> **Dokumen historis (Sprint 2, Juli 2026).** Koreksi per v3.24: `verson.txt` kini bernama `version.txt`; alert NOC kini juga dikirim lewat cron (`tools/noc-check.php`), tidak hanya saat halaman NOC terbuka. Lihat [ROADMAP](ROADMAP.md).
+
 ## Ringkasan
 
 Sprint 2 menambahkan dua fitur high-value untuk operator jaringan modern:

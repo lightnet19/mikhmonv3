@@ -5,6 +5,79 @@
 
 ---
 
+## [RELEASED] Sprint 4 — Hardening, PPP/PPPoE & Kesiapan Produksi
+
+**Branch:** `claude/*` → PR ke `master` (PR #1–#12)  
+**Release:** v3.24  
+**Mulai:** 2026-12-04  
+**Selesai:** 2026-12-05  
+
+---
+
+### 2026-12-05 — Rilis v3.24 dan sinkronisasi dokumen
+
+**Author:** lightnet19 (dibantu Claude Code)  
+**Tipe:** Release / Documentation
+
+#### Yang Dilakukan
+- Rilis **v3.24** (tag + GitHub Release); `version.txt` = v3.24 (berkas di-rename dari `verson.txt`).
+- README ditulis ulang; CHANGELOG, ROADMAP, PRD, ARCHITECTURE, CONTRIBUTING diperbarui.
+- Tautan "Download update.zip" di README ternyata menunjuk ke paket **upstream** → diganti halaman Releases.
+
+#### Keputusan Teknis
+- **Konfigurasi tetap berupa kode PHP** (migrasi ke JSON ditunda): injeksi sudah ditutup lewat validasi/escape,
+  sedangkan JSON menjauhkan kode dari upstream — padahal tujuan fork adalah tetap bisa disalin sebagai satu folder.
+- **Tidak ada penanda tambahan di kode inti**: 17 dari 100 berkas PHP upstream berubah dan hampir semuanya wajib
+  (keamanan/PHP 8). Perbedaannya dijelaskan di README dan dilihat lewat `git diff` terhadap upstream.
+
+### 2026-12-04 — Audit, hardening, PPP/PPPoE, RouterOS v6 + v7
+
+**Author:** lightnet19 (dibantu Claude Code)  
+**Branch:** `claude/*`  
+**Tipe:** Security / Feature / Fix / Test
+
+#### Yang Dilakukan
+- **Audit penuh** (kode, WA Gateway, deploy). Celah kritis yang diperbaiki dan **dibuktikan** dengan serangan nyata
+  sebelum dan sesudah perbaikan:
+  - login admin tanpa password pada instalasi baru (kunci enkripsi hilang → `'' == ''`);
+  - injeksi kode PHP ke `include/config.php` lewat parameter `router=new`;
+  - penghapusan akun admin dan file sembarang lewat link GET;
+  - XSS sebelum login (`setlang`/`set-theme`) dan keluaran tanpa escape;
+  - folder `wa-gateway/` (kunci sesi WhatsApp) dapat diunduh dari web.
+- **Hardening:** password admin ter-hash; **setup awal lewat browser**; CSRF terpusat (same-origin) + cookie
+  `HttpOnly`/`SameSite`; escaping data tamu dan data router; `config.php` tidak dilacak Git; blokir path sensitif;
+  WA Gateway wajib `API_KEY` kuat.
+- **Fungsional:** mode REST diperbaiki; parser API binary tidak lagi memotong nilai ber-`=`; halaman gagal-cepat saat
+  router mati; alert NOC via cron; Highcharts lokal; AJAX notifikasi + QR lokal; opsi Live Report.
+- **Fitur:** modul **PPP/PPPoE** (jatuh tempo di komentar secret, isolir otomatis, halaman "silakan bayar",
+  pengalihan router v6/v7).
+- **RouterOS v6 + v7:** tanggal kedaluwarsa dibaca dalam dua format; monitor `bgservice` mengenali format ISO v7
+  (dikonfirmasi pada RouterOS 7.20.8: `next-run` = `YYYY-MM-DD HH:MM:SS`).
+- **Kualitas:** `test/run.php` (139 pemeriksaan) dengan mock RouterOS REST dan binary; CI GitHub Actions.
+
+#### File yang Diubah (garis besar)
+| Area | Berkas |
+|---|---|
+| Baru | `include/setup.php`, `lib/ppp.php`, `lib/noc.php`, `lib/mikdate.php`, `ppp/*`, `isolir/index.php`, `tools/*`, `test/run.php`, `test/mock_routeros_*.php`, `.github/workflows/ci.yml` |
+| Keamanan | `lib/security.php`, `admin.php`, `index.php`, `include/readcfg.php`, `include/headhtml.php`, `settings/*`, `.htaccess`, `nginx.conf` |
+| API | `lib/routeros_api.class.php`, `lib/routeros_rest_api.class.php` |
+| Escaping | halaman `hotspot/`, `report/`, `dhcp/`, `system/`, `status/` |
+
+#### Problem yang Ditemukan
+- Mock RouterOS memakai data yang kita umpankan sendiri, sehingga **tidak bisa menangkap perbedaan format asli RouterOS**
+  (contohnya format tanggal v7 baru diketahui dari PR upstream dan konfirmasi di router asli).
+- OPcache dapat menyajikan `config.php` lama sesaat setelah ditulis → ditambah invalidasi OPcache setelah menulis berkas PHP.
+- Regresi dari Sprint 1: `lib/security.php` menambah `decrypt()` baru (sodium), sementara `lib/routeros_api.class.php`
+  masih mendefinisikan `decrypt()` XOR lama. Pada halaman yang memuat kelas API lebih dulu (status voucher pelanggan,
+  info harga), versi XOR yang dipakai sehingga password router terenkripsi sodium tidak terbaca. Diperbaiki dengan
+  membuat kelas API memuat `lib/security.php`.
+
+#### TODO Berikutnya
+- [ ] Validasi di RouterOS v6 dan v7 **sungguhan**: hotspot, PPP, isolir, dan skrip `bgservice` untuk tanggal v7.
+- [ ] Pantau issue/PR upstream untuk perbaikan yang relevan.
+
+---
+
 ## [RELEASED] Sprint 3 — UI Modernization & Notification System (with Anti-Ban)
 
 **Branch:** `feature/sprint-3-ux`  

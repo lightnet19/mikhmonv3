@@ -66,7 +66,7 @@ MIKHMON menggunakan arsitektur monolitik PHP tradisional yang sengaja dipertahan
 
 ---
 
-## 2. Struktur File Lengkap (Setelah v3.21)
+## 2. Struktur File Lengkap (per v3.24)
 
 ```
 mikhmonv3/
@@ -213,17 +213,27 @@ function is_legacy_encrypted(string $str): bool {
 
 ### 3.2 CSRF Protection
 
-**Flow:**
+Dua lapis (sejak v3.24):
+
+**a) Pemeriksaan asal permintaan terpusat** — `protect_state_changing_request()` dipanggil di `index.php` dan `admin.php`
+untuk **semua POST** dan **semua aksi GET** (`remove-*`, `enable-*`, `disable-*`, `reset-*`, dll.). Permintaan hanya diterima
+bila berasal dari halaman Mikhmon sendiri:
+```
+Sec-Fetch-Site = same-origin            → diterima
+Sec-Fetch-Site = none / same-site / cross-site → ditolak (403)
+(browser lama tanpa Sec-Fetch-Site)     → fallback ke Origin, lalu Referer; tanpa keduanya → ditolak
+```
+`Sec-Fetch-Site: none` **sengaja ditolak**: browser juga mengirimnya untuk tautan yang dibuka dari aplikasi lain
+(chat/email), sehingga tautan jebakan bisa memicu aksi.
+
+**b) Token CSRF** — form login dan form pengaturan juga memakai token sesi:
 ```
 Server → generate token → simpan di $_SESSION['csrf_token']
-       → embed di setiap form sebagai <input type="hidden">
-
+       → embed di form sebagai <input type="hidden">
 Client → submit form → token dikirim via POST
-
-Server → bandingkan POST token dengan session token
-       → gunakan hash_equals() (timing-safe comparison)
-       → jika tidak cocok → reject + log audit
+Server → bandingkan dengan hash_equals() (timing-safe) → jika tidak cocok → 403 + audit log
 ```
+Aksi hapus sesi router / hapus logo (GET) memakai token lewat `csrf_verify_get()`.
 
 ### 3.3 Rate Limiting (File-Based)
 
@@ -242,6 +252,36 @@ Server → bandingkan POST token dengan session token
 - Tambah timestamp baru → simpan
 
 **Cleanup:** Entry lama (> window) dibuang otomatis setiap pengecekan.
+
+---
+
+### 3.4 Password Admin
+
+Password admin disimpan sebagai `password_hash()` dengan prefix `hash:` (bukan enkripsi yang bisa dibalik).
+Format lama (XOR / `sodium:` / `openssl:`) tetap diverifikasi **sekali**, lalu otomatis dikonversi ke hash saat login
+berhasil. Login **ditolak** bila password belum diset atau tidak bisa dibaca (tidak ada lagi perbandingan `'' == ''`).
+
+**Setup awal (instalasi baru):** bila belum ada password admin, `admin.php` menampilkan `include/setup.php`
+(buat akun admin di browser). Halaman ini hanya aktif selama password belum diset; sesudahnya mengarah ke login,
+sehingga tidak bisa dipakai untuk mereset password. CLI `tools/set-admin-password.php` tersedia sebagai cadangan.
+
+### 3.5 Escaping Keluaran
+
+| Konteks | Fungsi |
+|---|---|
+| Teks / atribut HTML | `h($v)` → `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')` |
+| String di dalam JavaScript (mis. `onclick`) | `js_str($v)` |
+| Bagian URL / query | `rawurlencode($v)` |
+
+Data dari router dan dari tamu hotspot (log, nama user, komentar, hostname) **harus** di-escape saat ditampilkan.
+Parameter `session` divalidasi: harus berupa kunci router yang terdaftar.
+
+### 3.6 Penulisan Konfigurasi & OPcache
+
+`include/config.php` adalah **kode PHP** (format warisan). Karena itu setiap nilai yang ditulis ke dalamnya divalidasi
+(`is_valid_session_name()`) dan di-escape (`cfg_escape()`). Setelah menulis berkas PHP yang di-include
+(`config.php`, tema, bahasa, `notif_config.php`, template voucher, dll.), `php_file_written()` membersihkan stat cache dan
+OPcache agar permintaan berikutnya tidak membaca versi lama.
 
 ---
 
@@ -374,7 +414,7 @@ YYYY-MM-DD HH:MM:SS | <session/username> | <ip_address> | <action> | <detail>
 
 ---
 
-## 6. NOC Dashboard Architecture (Sprint 2 Preview)
+## 6. NOC Dashboard Architecture
 
 ### 6.1 Data Flow
 
@@ -429,7 +469,97 @@ Browser
 | `json` extension | ✅ required | ✅ required |
 | `openssl` extension | ❌ tidak perlu | ⚠️ optional (alternatif jika sodium tidak ada) |
 
+> **Versi PHP yang diuji (v3.24):** CI menjalankan lint dan `php test/run.php` di **PHP 7.4, 8.1, dan 8.3**.
+
 > **Catatan:** `sodium` tersedia secara default di PHP 7.2+ dan enabled by default di hampir semua hosting modern (cPanel, Plesk, DirectAdmin). Jika tidak tersedia, aplikasi akan fallback ke OpenSSL (`openssl_encrypt` dengan AES-256-CBC) dengan notifikasi peringatan di halaman settings.
+
+---
+
+## 8. Modul PPP / PPPoE & Isolir (v3.24)
+
+**Lokasi:** halaman di `ppp/` (butuh login), logika bersama di `lib/ppp.php`, cron di `tools/ppp-isolir.php`,
+halaman publik di `isolir/`.
+
+### 8.1 Data pelanggan tetap di router
+Tidak ada database baru. Jatuh tempo dan status isolir disimpan sebagai tag di **komentar secret PPP**:
+
+```
+Pak Budi RT 03 [mk:due=2026-12-31;iso=profile;orig=paket%2010M]
+```
+
+| Kunci | Arti |
+|---|---|
+| `due` | Tanggal jatuh tempo (`Y-m-d`) |
+| `iso` | Mode isolir saat terisolir: `profile` (pindah ke profil isolir) atau `disable` |
+| `orig` | Profil asal yang dipulihkan saat isolir dibuka (di-`rawurlencode`) |
+
+Teks komentar lain tidak terganggu, dan data tetap utuh bila diedit dari Winbox. Teks yang meniru tag dinetralkan.
+
+### 8.2 Alur isolir
+```
+tools/ppp-isolir.php (cron)  atau  PPP › Isolir › "Jalankan sekarang"
+│
+├─ ppp_isolir_check($API, $settings, $today, $dryRun)
+│   ├─ lewat jatuh tempo + masa tenggang → ppp_isolate()  (ganti profil / nonaktifkan + putus sesi)
+│   ├─ terisolir tapi jatuh tempo sudah diperpanjang → ppp_unisolate()
+│   └─ mendekati jatuh tempo (H-n) → daftar pengingat
+└─ ringkasan + pengingat → WhatsApp/Telegram (notify_all)
+```
+Secret yang dinonaktifkan **oleh admin** (bukan oleh isolir) tidak disentuh. Perpanjang (`ppp_extend`) menggeser tanggal
+dari jatuh tempo (atau hari ini bila sudah lewat; akhir bulan di-clamp) dan membuka isolir.
+
+### 8.3 Halaman "silakan bayar" dan pengalihan
+- `isolir/index.php` (**publik**, tanpa login) mengenali pelanggan lewat IP sumber (`/ppp/active`) dan menampilkan jatuh tempo,
+  instruksi pembayaran, dan tombol WhatsApp. Tanpa pengenalan IP, yang tampil halaman umum.
+- Pengalihan dipasang di router (`ppp_redirect_apply`): web proxy yang menjawab dengan redirect, NAT yang mengalihkan HTTP dari
+  address-list `isolir`, dan filter yang hanya mengizinkan DNS dan server Mikhmon. Aturan diberi komentar `mikhmon-isolir`,
+  diletakkan sebelum aturan statis pertama, dan hanya berlaku untuk IP di address-list `isolir`. HTTPS diblokir (tidak dialihkan).
+
+### 8.4 Konfigurasi
+`include/ppp_config.php` (dibuat otomatis, tidak dilacak Git) menyimpan pengaturan per router: mode isolir, profil isolir, masa
+tenggang, pengingat, nama ISP, instruksi bayar, nomor WhatsApp, IP server, dan port proxy.
+
+---
+
+## 9. Monitoring NOC via Cron (v3.24)
+
+Sebelumnya alert router hanya terkirim saat halaman NOC terbuka. Kini pemeriksaan dipisah ke `lib/noc.php`
+(`noc_check_router()`), dipakai bersama oleh `dashboard/noc_fetch.php` (AJAX) dan `tools/noc-check.php` (cron).
+
+- Status online/offline dan *cooldown* alert disimpan di `logs/router_states.json` dan `logs/notif_cooldown.json`,
+  ditulis di bawah **file lock** agar dashboard dan cron tidak saling menimpa.
+- Pemeriksaan NOC **tidak** memakai cache "router offline" per sesi browser (agar tidak ada alert palsu).
+- `tools/noc-check.php`: satu proses pada satu waktu (lock), exit code 0/1/2.
+
+### Koneksi saat router mati
+`RouterosAPI::connect()` mencoba maksimal 2 kali (jeda 1 detik, tanpa jeda setelah percobaan terakhir). Kegagalan diingat
+15 detik per sesi browser agar halaman berikutnya langsung gagal dan tidak menunggu ulang. Cache ini tidak dipakai dari CLI.
+
+---
+
+## 10. Format Tanggal RouterOS v6 dan v7 (v3.24)
+
+| Versi | `clock date` | `scheduler next-run` |
+|---|---|---|
+| RouterOS v6 | `nov/28/2026` | `nov/28/2026 10:00:00`; dapat tanpa tahun (`nov/28 10:00:00`) atau hanya jam — skrip `on-login` melengkapinya |
+| RouterOS v7 | `2026-11-28` | `2026-11-28 10:00:00` (dikonfirmasi di 7.20.8) |
+
+Mikhmon menyimpan tanggal kedaluwarsa voucher di komentar user hotspot memakai format bawaan router.
+- **Sisi PHP:** `lib/mikdate.php` — `mik_is_exp_format()` dan `mik_parse_exp()` menerima kedua format (dengan/tanpa jam).
+- **Sisi RouterOS:** skrip `on-login` meneruskan `next-run` apa adanya; skrip monitor `bgservice` mendeteksi format dari karakter ke-5
+  (`-` = ISO) dan membandingkan tanggal sebagai angka `YYYYMMDD`. Cabang v6 dipertahankan apa adanya.
+
+> Skrip RouterOS tidak dapat dieksekusi di CI; validasi di router nyata dengan user percobaan sebelum diandalkan.
+
+---
+
+## 11. Pengujian & CI (v3.24)
+
+- `php test/run.php` — 139 pemeriksaan tanpa dependensi tambahan: helper keamanan, klien REST dan binary, PPP, tanggal v6/v7, cron NOC & isolir.
+- Mock RouterOS: `test/mock_routeros_rest.php` (REST; hanya berjalan di bawah `php -S`) dan `test/mock_routeros_binary.php` (protokol port 8728).
+- `.github/workflows/ci.yml` — `php -l` semua berkas + `php test/run.php` di PHP 7.4/8.1/8.3; `node --check wa-gateway/index.js`.
+
+> Keterbatasan: mock memakai data yang kita umpankan sendiri, sehingga tidak menangkap perbedaan format asli RouterOS.
 
 ---
 

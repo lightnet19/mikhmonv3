@@ -20,9 +20,9 @@ git remote add upstream https://github.com/laksa19/mikhmonv3.git
 ### 2. Buat Branch Baru
 
 ```bash
-# Selalu buat branch dari main yang sudah up-to-date
+# Selalu buat branch dari master yang sudah up-to-date
 git fetch upstream
-git checkout -b feature/nama-fitur-anda main
+git checkout -b feature/nama-fitur-anda upstream/master
 ```
 
 **Konvensi nama branch:**
@@ -30,7 +30,7 @@ git checkout -b feature/nama-fitur-anda main
 - `fix/` — bug fix
 - `security/` — perbaikan keamanan
 - `docs/` — dokumentasi saja
-- `hotfix/` — perbaikan kritis (langsung ke main)
+- `hotfix/` — perbaikan kritis (langsung ke master)
 
 ### 3. Koding
 
@@ -53,7 +53,9 @@ pada setiap push/PR, jadi pastikan `php test/run.php` hijau secara lokal lebih d
 
 ### 5. Buat Pull Request
 
-Push branch Anda dan buat PR ke `main` di fork Anda terlebih dahulu. Setelah stabil, buat PR ke upstream (`laksa19/mikhmonv3`).
+Push branch Anda dan buat PR ke `master` di fork Anda terlebih dahulu. **CI harus hijau** (lint + tes di PHP 7.4/8.1/8.3) sebelum merge. Setelah stabil, buat PR ke upstream (`laksa19/mikhmonv3`).
+
+> **Menemukan celah keamanan?** Laporkan secara **privat** (GitHub Security Advisory atau email pengelola), jangan lewat issue publik, dan jangan menyertakan langkah eksploitasi di PR/issue publik.
 
 ---
 
@@ -83,9 +85,10 @@ Setiap file PHP baru **wajib** dimulai dengan header berikut:
 #### Konvensi Kode
 
 ```php
-// ✅ BENAR: Selalu escape output
-echo h($variable);
-echo htmlspecialchars($variable, ENT_QUOTES, 'UTF-8');
+// ✅ BENAR: Selalu escape output (data dari router dan tamu hotspot juga!)
+echo h($variable);                 // teks / atribut HTML
+onclick="x('<?= js_str($v) ?>')"   // di dalam string JavaScript
+href="./?id=<?= rawurlencode($v) ?>" // bagian URL
 
 // ❌ SALAH: Langsung echo variabel dari user/database
 echo $variable;
@@ -104,18 +107,27 @@ function secure_encrypt(string $data, string $key): string { ... }
 // ✅ BENAR: Gunakan type hints (PHP 7.4+)
 function my_function(string $param1, int $param2): array { ... }
 
-// ✅ BENAR: Validasi CSRF di setiap form POST
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrf_verify()) {
-        audit_log('CSRF_VIOLATION', 'Form: ' . basename(__FILE__));
-        die('Invalid request.');
-    }
+// ✅ BENAR: CSRF
+//  - Semua POST dan aksi GET (parameter diawali remove-/enable-/disable-/reset-)
+//    sudah diperiksa asal permintaannya secara terpusat di index.php/admin.php.
+//  - Form tetap menyertakan token dan memverifikasinya:
+echo csrf_field();                       // di dalam <form>
+if (isset($_POST['save'])) {
+    csrf_verify();                       // menghentikan request (403) jika token salah
 }
+// Halaman baru yang berdiri sendiri (bukan lewat index.php/admin.php) harus memanggil
+// protect_state_changing_request() atau require_same_origin() sendiri.
+
+// ✅ BENAR: Menulis ke include/config.php (berisi kode PHP!) — validasi dan escape
+if (is_valid_session_name($name)) { $v = cfg_escape($value); /* ... */ }
+// Setelah menulis berkas PHP yang di-include: php_file_written($path);
 ```
 
 #### Yang TIDAK Boleh Dilakukan
 
 - ❌ Jangan gunakan `error_reporting(0)` di file baru (gunakan proper error handling)
+- ❌ Jangan menulis input pengguna ke berkas PHP tanpa `cfg_escape()`/validasi (`include/config.php` dieksekusi sebagai PHP)
+- ❌ Jangan memakai GET untuk aksi yang mengubah data tanpa pemeriksaan asal permintaan
 - ❌ Jangan hardcode path absolut
 - ❌ Jangan simpan data sensitif di `$_GET` parameter
 - ❌ Jangan tambahkan library PHP via Composer (pertahankan zero-dependency)
@@ -139,15 +151,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 ## Checklist Sebelum Submit PR
 
 - [ ] Kode tidak memiliki syntax error (jalankan `php -l namafile.php`)
-- [ ] Semua form POST memiliki CSRF token
-- [ ] Semua output dinamis di-escape dengan `h()`
+- [ ] Semua form POST memiliki CSRF token; aksi GET yang mengubah data lolos pemeriksaan asal permintaan
+- [ ] Semua output dinamis di-escape (`h()` / `js_str()` / `rawurlencode()`), termasuk data dari router
+- [ ] Nilai yang ditulis ke `include/config.php` divalidasi/di-escape
 - [ ] Tidak ada obfuscated JavaScript baru
 - [ ] File baru memiliki copyright header
 - [ ] Fungsi baru memiliki docblock
 - [ ] Tidak ada dependensi baru (Composer package, npm package)
 - [ ] Fitur baru tidak breaking change untuk konfigurasi yang sudah ada
-- [ ] `devlog.md` sudah diupdate dengan perubahan yang dilakukan
-- [ ] Test berjalan tanpa error
+- [ ] `CHANGELOG.md` dan `docs/devlog.md` sudah diupdate dengan perubahan yang dilakukan
+- [ ] `php test/run.php` hijau; fitur baru yang menyentuh router punya tes terhadap mock (`test/mock_routeros_*.php`)
+- [ ] Skrip RouterOS yang ditulis ke router diuji di router nyata (CI tidak bisa mengeksekusinya)
 
 ---
 
@@ -178,7 +192,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 git clone https://github.com/lightnet19/mikhmonv3.git
 cd mikhmonv3
 
-# Jalankan test environment
+# Jalankan test environment (nginx + PHP-FPM + RouterOS CHR)
 docker-compose up -d
 
 # Akses Mikhmon
@@ -193,7 +207,7 @@ docker-compose up -d
 
 1. Salin folder `mikhmonv3` ke direktori web server (htdocs / www)
 2. Pastikan PHP 7.4+ dengan ekstensi `curl` dan `sodium` aktif
-3. Akses via browser: `http://localhost/mikhmonv3/admin.php`
+3. Akses via browser: `http://localhost/mikhmonv3/admin.php` — pada instalasi baru muncul halaman setup untuk membuat akun admin
 
 ---
 
@@ -202,7 +216,7 @@ docker-compose up -d
 Buat Issue di GitHub dengan template berikut:
 
 ```markdown
-**Versi MIKHMON:** v3.21
+**Versi MIKHMON:** v3.24
 **Versi PHP:** 8.x
 **RouterOS Version:** 7.15
 **Browser:** Chrome 120

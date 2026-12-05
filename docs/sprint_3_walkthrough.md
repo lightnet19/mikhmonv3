@@ -1,5 +1,7 @@
 # Sprint 3 Walkthrough — UX & Notification Integration
 
+> **Dokumen historis (Sprint 3, Juli 2026).** Koreksi per v3.24: Highcharts kini dimuat **lokal** (bukan CDN seperti dijelaskan di bawah); QR WhatsApp dirender lokal; tombol status/tes notifikasi diperbaiki. Lihat [CHANGELOG](../CHANGELOG.md).
+
 This document outlines the detailed changes, architecture, and verification of Sprint 3.
 
 ## 🌟 Sprint 3 Highlights
