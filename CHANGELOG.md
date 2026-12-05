@@ -4,84 +4,43 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 
 Format berdasarkan [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased] — Setup tanpa shell & dokumentasi copy-paste
+## [v3.24] — 2026-12-05
 
-### Added
-- **Halaman setup pertama kali (web)**: instalasi baru membuat akun admin dari browser (`include/setup.php`), tanpa perlu command line. Hanya aktif selama password admin belum diset; sesudahnya mengarah ke login.
-
-### Changed
-- README ditulis ulang: bagian **Pemasangan (inti, cukup salin folder)** dan **Fitur tambahan (butuh setup)** dipisah; dijelaskan file yang dibuat otomatis dan cara membandingkan dengan upstream.
-
-## [Unreleased] — Persiapan produksi: regresi hotspot, API binary, CI
-
-### Fixed
-- **API binary: nilai yang mengandung `=` terpotong** saat dibaca (komentar, password, skrip). Akibatnya di mode binary tag jatuh tempo PPP tidak terbaca dan bisa hilang saat user diedit; password/komentar hotspot dengan `=` juga terpotong. Bug bawaan kelas API upstream.
-- Pengalihan isolir: setelah *Hapus aturan*, pemasangan ulang ditolak karena web proxy yang dinyalakan Mikhmon dianggap milik pihak lain. Mikhmon kini mencatat proxy yang ia nyalakan dan mematikannya kembali saat aturan dihapus.
-- Grafik dashboard & resume report memakai Highcharts lokal (`js/highcharts/`), tidak lagi dari CDN — grafik tampil di server tanpa internet; Highcharts tidak lagi dimuat dua kali di resume report.
-- Pengecekan versi: membaca `verson.txt` fork ini, parsing versi tangguh (tidak error), data remote ditampilkan sebagai teks; versi yang tampil diambil dari `verson.txt`.
-
-### Tests
-- Mock RouterOS **API binary** (`test/mock_routeros_binary.php`) dan 12 pemeriksaan baru untuk klien binary; mock meniru perbandingan durasi dan field bawaan RouterOS. Total 129.
-- Regresi browser (generate & cetak voucher, quick print, laporan penjualan/harian/resume/cetak, user log, ekspor, PPP, halaman bayar, XSS) lulus di mode REST dan binary.
-- CI GitHub Actions: lint + `php test/run.php` di PHP 7.4/8.1/8.3, `node --check` WA gateway.
-
-## [Unreleased] — Modul PPP / PPPoE + isolir otomatis
-
-### Added
-- Menu **PPP / PPPoE**: User PPP (daftar dengan status jatuh tempo + filter, tambah, edit, enable/disable, hapus), Profil PPP (tambah, edit, hapus; profil yang masih dipakai tidak bisa dihapus), PPP Aktif (putuskan sesi).
-- Jatuh tempo per pelanggan disimpan sebagai tag di komentar secret (`[mk:due=…]`); aksi Perpanjang, Isolir sekarang, Buka isolir.
-- **Isolir otomatis** (`tools/ppp-isolir.php`, cron): isolir pelanggan yang lewat jatuh tempo + masa tenggang (pindah ke profil isolir atau nonaktifkan), buka isolir otomatis bila jatuh tempo sudah diperpanjang, ringkasan & pengingat H-n ke WhatsApp/Telegram. Halaman PPP > Isolir untuk pengaturan per router, membuat profil isolir, pratinjau, dan menjalankan manual.
-- **Halaman "silakan bayar"** untuk pelanggan terisolir (`isolir/`, publik): mengenali pelanggan dari IP, menampilkan jatuh tempo, instruksi pembayaran, tombol konfirmasi WhatsApp; cache 60 detik, no-cache, CSP ketat.
-- **Pengalihan ke halaman bayar**: pasang/hapus aturan router (web proxy redirect, NAT, filter; RouterOS v6 & v7) dari halaman PPP > Isolir, atau salin skrip RouterOS yang dihasilkan.
-- `lib/ppp.php`: logika bersama UI dan cron; `include/ppp_config.php` untuk pengaturan (tidak di-commit).
-
-### Tests
-- 42 pemeriksaan baru (tag/tanggal, aturan isolir dan pengalihan terhadap mock RouterOS, cron ujung ke ujung); total 109. Mock REST kini meniru boolean RouterOS (`yes/no` → `true/false`).
-
-## [Unreleased] — Router offline: halaman tidak lagi menggantung
-
-### Changed
-- Koneksi API: maksimal 2 percobaan dengan jeda 1 detik dan tanpa jeda setelah percobaan terakhir (sebelumnya 5 percobaan dengan jeda 3 detik → ±15–30 detik per halaman saat router mati).
-- Setelah gagal terhubung, request berikutnya dari sesi browser yang sama langsung gagal selama 15 detik (dashboard + AJAX tidak menunggu berulang-ulang). Tombol **Connect** selalu mencoba ulang; cron NOC tidak memakai cache ini.
-
-## [Unreleased] — NOC monitoring via cron
-
-### Added
-- `tools/noc-check.php`: cek semua router dari cron dan kirim alert NOC (router mati/hidup, CPU/memori tinggi) tanpa perlu membuka halaman NOC. Satu run pada satu waktu (lock), exit code 0/1/2 untuk dipakai sistem monitoring lain.
-- `lib/noc.php`: logika pemeriksaan router dipakai bersama oleh dashboard NOC dan cron (status dan cooldown alert yang sama, tidak ada alert ganda).
-
-### Tests
-- 11 pemeriksaan baru untuk cron NOC (transisi offline/online, cooldown, lock, `--session`); total 63.
-
-## [Unreleased] — Security hardening
+Rilis pengerasan keamanan, perbaikan, dan fitur. Mikhmon tetap bisa dipasang
+dengan menyalin folder; lihat README.
 
 ### Security
-- Password admin disimpan sebagai `password_hash` (prefix `hash:`); format lama dikonversi otomatis saat login. Login ditolak bila password admin belum diset atau tidak dapat dibaca.
-- `include/config.php` tidak lagi dilacak Git; diganti `include/config.php.example`. Tambah `tools/set-admin-password.php` (CLI) untuk set/reset kredensial admin.
-- Validasi nama sesi/router dan escape semua nilai yang ditulis ke `include/config.php`.
-- Aksi hapus sesi router dan hapus logo kini membutuhkan token CSRF dan validasi nama file.
-- Pengaturan bahasa/tema hanya bisa diubah setelah login; bahasa dibatasi ke file yang tersedia; output di-escape.
-- `session_regenerate_id()` setelah login; counter rate limit di-reset setelah login berhasil.
-- Validasi `include/.key.php` (32 byte base64) dengan pesan error yang jelas.
-- Upload logo: hanya PNG asli dengan nama sesi yang valid.
-- Aturan blokir akses web untuk `wa-gateway/`, `logs/`, `tools/`, `test/`, dotfiles (`.htaccess` + `nginx.conf`).
-- WA gateway: wajib `API_KEY` ≥ 32 karakter (tidak ada lagi key bawaan), default listen `127.0.0.1` (`HOST`), perbandingan key constant-time, validasi tipe input `/send`.
+- Password admin disimpan sebagai `password_hash()` (prefix `hash:`); format lama dikonversi otomatis saat login. Tidak ada lagi password bawaan `1234`; login ditolak bila password belum diset.
+- **Halaman setup pertama kali (web)** untuk instalasi baru — membuat akun admin dari browser tanpa command line (`include/setup.php`); hanya aktif selama password belum diset.
+- `include/config.php` tidak lagi dilacak Git (ada `include/config.php.example`); dibuat otomatis, berisi password admin ter-hash.
+- Proteksi CSRF (Fetch Metadata / Origin / Referer) pada semua POST dan aksi GET (`remove-*`, `enable-*`, dll.); cookie sesi `HttpOnly` + `SameSite=Lax`; `session_regenerate_id()` setelah login; reset rate-limit setelah login berhasil.
+- Escaping keluaran di seluruh halaman: data dari tamu hotspot (log, DHCP, host, user aktif, cookie) maupun data dari router (profil, user, scheduler, laporan penjualan, ekspor); parameter `session` divalidasi.
+- Blokir akses web ke `wa-gateway/`, `logs/`, `tools/`, `test/`, dan dotfiles (`.htaccess` + `nginx.conf`); validasi panjang `include/.key.php`.
+- WA Gateway: wajib `API_KEY` ≥ 32 karakter (tanpa key bawaan), default listen `127.0.0.1`, perbandingan key constant-time, validasi tipe input.
 
-- Proteksi CSRF terpusat (Fetch Metadata / Origin / Referer) untuk semua POST dan semua aksi GET (`remove-*`, `enable-*`, `disable-*`, `reset-*`, dll.). Cookie sesi `HttpOnly` + `SameSite=Lax`.
-- Parameter `session` wajib berupa router yang terdaftar; data router yang dapat dikendalikan klien/tamu (log hotspot, hostname DHCP, hosts, user aktif, cookies, user log, scheduler, daftar user) di-escape; halaman status voucher publik meng-escape input pengunjung.
-
-### Fixed
-- Mode REST API: edit/hapus/filter berdasarkan `.id`, tambah data (`PUT`), pesan error router, IP berformat `host:port`, halaman laporan (user log/penjualan), reboot/shutdown, halaman status publik dan info harga kini memakai mode REST.
-- Halaman status voucher publik dan info harga gagal login ke router setelah password router dimigrasi ke sodium (fungsi `decrypt()` ganda).
-- PHP 8: halaman tidak lagi error 500 saat router tidak terjangkau; ganti tema/bahasa tidak lagi merusak sisa halaman; pengaturan interface non-angka tidak merusak dashboard.
-- Halaman Notifikasi: tombol status/tes WhatsApp & Telegram kini berfungsi (respons JSON murni); QR WhatsApp dirender lokal (tidak lagi dikirim ke `api.qrserver.com`).
-- Opsi Live Report kini tersimpan (pemisah `@|@` vs `@!@`).
-
-### Tests
-- `php test/run.php`: 51 pemeriksaan otomatis (helper keamanan + klien REST terhadap mock RouterOS `test/mock_routeros_rest.php`), lulus di PHP 7.4 dan 8.3.
+### Added
+- **Modul PPP / PPPoE**: User PPP (daftar + status jatuh tempo + filter, tambah, edit, enable/disable, hapus), Profil PPP, PPP Aktif.
+- **Isolir otomatis**: jatuh tempo per pelanggan disimpan sebagai tag di komentar secret (`[mk:due=…]`); Perpanjang / Isolir / Buka isolir; cron `tools/ppp-isolir.php` (`--dry-run`, `--session`, lock).
+- **Halaman "silakan bayar"** publik (`isolir/`) + pengalihan di router (web proxy redirect + NAT + filter; RouterOS v6 & v7) yang bisa dipasang/dihapus dari UI atau skrip.
+- **Alert NOC via cron** (`tools/noc-check.php`): router mati/hidup, CPU/memori tinggi, ke WhatsApp/Telegram.
+- `lib/ppp.php`, `lib/noc.php` (logika bersama UI + cron); `include/ppp_config.php` (dibuat otomatis).
 
 ### Changed
-- Admin Settings: kolom password kosong = password tidak diubah; password tidak lagi ditampilkan di halaman.
+- Grafik (Highcharts) dimuat lokal dari `js/highcharts/`, tidak lagi dari CDN — berfungsi tanpa internet.
+- Koneksi API gagal-cepat saat router mati (2 percobaan, cache offline 15 dtk per sesi) — halaman tidak lagi menggantung belasan–puluhan detik.
+- README ditulis ulang: pemasangan inti (salin folder) vs fitur tambahan.
+
+### Fixed
+- **Mode REST API** kini berfungsi penuh: edit/hapus/filter berdasarkan `.id`, tambah (`PUT`), pesan error, IP `host:port`, laporan, reboot/shutdown.
+- **API binary** tidak lagi memotong nilai yang mengandung `=` (komentar, password, skrip) — sebelumnya tag jatuh tempo PPP bisa hilang saat user diedit.
+- Halaman status voucher publik & info harga bisa login ke router lagi (dua fungsi `decrypt()` yang bertabrakan).
+- PHP 8: halaman tidak error 500 saat router tidak terjangkau; ganti tema/bahasa tidak merusak halaman; interface non-angka aman.
+- Opsi Live Report tersimpan (pemisah `@|@` vs `@!@`); AJAX notifikasi mengembalikan JSON murni; QR WhatsApp dirender lokal; pengecekan versi membaca `verson.txt` fork ini.
+
+### Tests / CI
+- `test/run.php`: 129 pemeriksaan (helper keamanan, klien REST & binary terhadap mock RouterOS, PPP, cron NOC & isolir), lulus di PHP 7.4, 8.1, 8.3.
+- Mock RouterOS REST (`test/mock_routeros_rest.php`) dan API binary (`test/mock_routeros_binary.php`).
+- GitHub Actions (`.github/workflows/ci.yml`): lint + tes di PHP 7.4/8.1/8.3, `node --check` WA gateway.
 
 ## [v3.23] — 2026-07-13
 
