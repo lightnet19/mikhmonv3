@@ -192,6 +192,22 @@ if (!extension_loaded('curl')) {
     @unlink($state . '.requests.log');
 }
 
+// ---------------------------------------------------------------- RouterOS date formats (v6 + v7)
+echo "\nRouterOS expiry date helpers (lib/mikdate.php)\n";
+require_once __DIR__ . '/../lib/mikdate.php';
+check('v6 format recognised (nov/28/2026)', mik_is_exp_format('nov/28/2026 10:00:00'));
+check('v7 ISO format recognised (2026-11-28)', mik_is_exp_format('2026-11-28 10:00:00'));
+check('voucher tag not treated as a date', !mik_is_exp_format('vc-123-11.28.26-') && !mik_is_exp_format('up-abc') && !mik_is_exp_format(''));
+$v6 = mik_parse_exp('nov/28/2026 10:30:00');
+$v7 = mik_parse_exp('2026-11-28 10:30:00');
+check('v6 and v7 parse to same ISO date', $v6 && $v7 && $v6['iso'] === '2026-11-28' && $v7['iso'] === '2026-11-28', json_encode(array($v6['iso'] ?? null, $v7['iso'] ?? null)));
+check('v6 and v7 parse to same timestamp', $v6['ts'] === $v7['ts']);
+check('date without time parses (ts at 00:00)', mik_parse_exp('2026-11-28')['ts'] === gmmktime(0,0,0,11,28,2026));
+check('ordering: earlier < later across formats', mik_parse_exp('nov/28/2026 09:00:00')['ts'] < mik_parse_exp('2026-11-28 10:00:00')['ts']);
+check('invalid month name rejected', mik_parse_exp('xxx/28/2026') === null);
+check('invalid calendar date rejected (feb/30)', mik_parse_exp('2026-02-30') === null && mik_parse_exp('feb/30/2026') === null);
+check('all month names map (jan..dec)', mik_parse_exp('jan/15/2026')['m'] === 1 && mik_parse_exp('dec/15/2026')['m'] === 12);
+
 // ---------------------------------------------------------------- connect timing
 echo "\nConnect timing when a router is down\n";
 $code = '$_SERVER["REQUEST_URI"]=""; require ' . var_export(__DIR__ . '/../lib/routeros_api.class.php', true) . ';'

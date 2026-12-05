@@ -18,6 +18,7 @@
 
 // hide all error
 error_reporting(0);
+require_once(__DIR__ . '/../lib/mikdate.php');
 
 if (!isset($_SESSION["mikhmon"])) {
   header("Location:../admin.php?id=login");
@@ -242,9 +243,9 @@ if ($currency == in_array($currency, $cekindo['indo'])) {
       $usermode = "up-";
     }
     
-    if((substr($hcomment,3,1) == "/" && substr($hcomment,6,1) == "/")){
+    if(mik_is_exp_format($hcomment)){
       $comment = $hcomment." ".$comment2;
-    }elseif((substr($comment,3,1) == "/" && substr($comment,6,1) == "/")){
+    }elseif(mik_is_exp_format($comment)){
       $comment = $comment." ".$comment2;
     }elseif(substr($comment,0,3) == "vc-" || substr($comment,0,3) == "up-"){
       $comment = $comment;
