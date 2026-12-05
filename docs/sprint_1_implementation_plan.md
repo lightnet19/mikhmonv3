@@ -1,5 +1,7 @@
 # Rencana Implementasi Sprint 1 — Foundation & Security
 
+> **Dokumen historis (Sprint 1, Juli 2026).** Koreksi per v3.24: `lib/api_factory.php` (S1-011) **tidak dibuat** — pemilihan mode ada di `RouterosAPI`; `verson.txt` kini bernama `version.txt`; perlindungan CSRF untuk semua aksi dan escaping keluaran baru dilengkapi di Sprint 4. Lihat [ROADMAP](ROADMAP.md) dan [ARCHITECTURE](ARCHITECTURE.md).
+
 Dokumen ini berisi rencana implementasi taktis untuk menyelesaikan seluruh backlog Sprint 1 MIKHMON v3.
 
 ## 1. Security Hardening

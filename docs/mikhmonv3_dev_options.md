@@ -1,5 +1,7 @@
 # Implementation Plan: Kontribusi MIKHMON v3
 
+> **Catatan status (v3.24).** Dokumen perencanaan awal (Juli 2026), dipertahankan sebagai catatan keputusan. Realisasinya berbeda di beberapa hal: `lib/api_factory.php` dan `include/security_check.php` **tidak dibuat** — pemilihan mode binary/REST ada di kelas pembungkus `RouterosAPI`, dan pemeriksaan keamanan dipusatkan di `index.php`/`admin.php` (`protect_state_changing_request()`); Highcharts dan Font Awesome dimuat **lokal**, bukan CDN. Kondisi terkini: [README](../README.md), [ARCHITECTURE](ARCHITECTURE.md), [ROADMAP](ROADMAP.md).
+
 ## Keputusan Arsitektur Final
 
 ### ❓ Soal Migrasi ke Stack Modern — Jawabannya: TIDAK PERLU

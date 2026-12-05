@@ -1,5 +1,7 @@
 # Sprint 3 — UX & Integration
 
+> **Dokumen historis (Sprint 3, Juli 2026).** Koreksi per v3.24: keputusan memakai **Highcharts via CDN** dibalik — Highcharts (v8.2.0) dimuat **lokal** dari `js/highcharts/` dan CDN dihapus dari CSP, agar grafik tampil tanpa internet. Perbaikan AJAX notifikasi, QR WhatsApp lokal, dan alert NOC lewat cron ada di v3.24. Lihat [ROADMAP](ROADMAP.md).
+
 ## Tujuan
 Memodernisasi tampilan MIKHMON dengan sistem theming berbasis CSS variables dan dark mode, meningkatkan dependensi library frontend, serta menambah sistem notifikasi operator (Telegram & WhatsApp via Baileys) — **khusus untuk fork lightnet19, tidak di-PR ke upstream**.
 
