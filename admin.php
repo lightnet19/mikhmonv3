@@ -83,7 +83,10 @@ include_once('./lib/formatbytesbites.php');
 ?>
     
 <?php
-if ($id == "login" || substr($url, -1) == "p") {
+if (!admin_password_is_set($passadm)) {
+  // Fresh install: no admin password yet -> first-run setup (no shell needed)
+  include_once('./include/setup.php');
+} elseif ($id == "login" || substr($url, -1) == "p") {
 
   if (isset($_POST['login'])) {
     $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
@@ -96,7 +99,7 @@ if ($id == "login" || substr($url, -1) == "p") {
       $check = admin_verify_password($pass, $passadm);
       if (!admin_password_is_set($passadm)) {
         write_audit_log('system', 'LOGIN_BLOCKED', 'Login refused: admin password is not set or cannot be decrypted.');
-        $error = '<div style="width: 100%; padding:5px 0px 5px 0px; border-radius:5px;" class="bg-danger"><i class="fa fa-ban"></i> Alert!<br>Password admin belum diset atau tidak dapat dibaca.<br>Jalankan di server: <code>php tools/set-admin-password.php</code></div>';
+        $error = '<div style="width: 100%; padding:5px 0px 5px 0px; border-radius:5px;" class="bg-danger"><i class="fa fa-ban"></i> Alert!<br>Password admin tidak dapat dibaca. Buka halaman ini di browser untuk setup ulang, atau jalankan <code>php tools/set-admin-password.php</code> di server.</div>';
       } elseif ($useradm !== '' && $user !== '' && hash_equals($useradm, $user) && $check['ok']) {
         session_regenerate_id(true);
         harden_session_cookie(); // the regenerated cookie must keep HttpOnly/SameSite
