@@ -32,6 +32,7 @@ dengan menyalin folder; lihat README.
 - Berkas versi di-rename `verson.txt` → `version.txt` (perbaikan ejaan warisan upstream); semua rujukan kode (`include/version.php`, cek-update di `settings/sessions.php`) ikut diperbarui.
 
 ### Fixed
+- **Dukungan RouterOS v6 & v7**: tanggal kedaluwarsa dibaca dalam format v6 (`nov/28/2026`) maupun v7 ISO (`2026-11-28`) di sisi PHP (`lib/mikdate.php`); monitor auto-expiry (`bgservice`) kini mengenali kedua format (cabang v6 dipertahankan apa adanya). Perlu validasi di router v7 nyata.
 - **Mode REST API** kini berfungsi penuh: edit/hapus/filter berdasarkan `.id`, tambah (`PUT`), pesan error, IP `host:port`, laporan, reboot/shutdown.
 - **API binary** tidak lagi memotong nilai yang mengandung `=` (komentar, password, skrip) — sebelumnya tag jatuh tempo PPP bisa hilang saat user diedit.
 - Halaman status voucher publik & info harga bisa login ke router lagi (dua fungsi `decrypt()` yang bertabrakan).
