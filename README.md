@@ -1,34 +1,42 @@
 ### MIKHMON V3
 
-#### Setup (Khusus v3.21+)
+#### Pemasangan
 
-> **Penting untuk pengguna baru yang clone dari GitHub:**
-> Beberapa file konfigurasi tidak ikut ter-clone karena berisi credential sensitif.
-> Buat file-file berikut secara manual setelah clone:
->
-> **1. `include/.key.php`** — Sodium encryption key untuk password router:
-> ```bash
-> # Salin dari template:
-> cp include/.key.php.example include/.key.php
-> # Lalu generate key baru dan isi ke dalam file tersebut:
-> php -r "echo base64_encode(random_bytes(32)) . PHP_EOL;"
-> ```
->
-> **2. `wa-gateway/.env`** — Konfigurasi WhatsApp Gateway:
-> ```bash
-> cp wa-gateway/.env.example wa-gateway/.env
-> # Edit file .env dan ganti API_KEY dengan key acak Anda sendiri
-> ```
->
-> **3. Password admin** — instalasi baru **tidak punya password bawaan**. Login ditolak
-> sampai password diset dari server:
+Mikhmon tetap bisa dipasang dengan **menyalin folder** ini ke web server (PHP 7.4+
+dengan ekstensi `sodium` dan `curl` — tersedia di hampir semua PHP modern).
+
+**Inti — cukup salin folder, tanpa command line:**
+1. Salin folder `mikhmonv3` ke web root, buka di browser.
+2. Pada instalasi baru, Mikhmon menampilkan **halaman setup**: buat username dan
+   password admin (tidak ada lagi password bawaan `1234`). Setelah itu langsung masuk.
+3. Tambah router dari menu, mulai kelola hotspot.
+
+File `include/config.php`, `include/.key.php`, `include/notif_config.php`, dan
+`include/ppp_config.php` **dibuat otomatis** saat dibutuhkan — tidak perlu dibuat manual.
+Grafik (Highcharts) sudah disertakan lokal, jadi berfungsi tanpa koneksi internet.
+
+> Pengguna tanpa browser di server (atau ingin set dari terminal) bisa memakai:
 > ```bash
 > php tools/set-admin-password.php
 > ```
-> `include/config.php` dibuat otomatis dari `include/config.php.example` saat halaman
-> pertama kali dibuka. Password admin disimpan sebagai hash (`password_hash`); password
-> lama dari versi sebelumnya otomatis dikonversi saat login berhasil pertama kali.
->
+
+**Amankan akses web** (disarankan sebelum dibuka ke internet): pastikan `wa-gateway/`,
+`logs/`, `tools/`, `test/`, dan file berawalan titik tidak bisa diakses dari browser.
+Apache: `.htaccess` sudah disertakan (butuh `AllowOverride All`/`FileInfo`; default
+XAMPP/Laragon/cPanel). Nginx: lihat blok `deny` di `nginx.conf`. Jangan membuka Mikhmon
+langsung ke internet tanpa HTTPS dan pembatasan akses (VPN/firewall).
+
+#### Fitur tambahan (butuh langkah di luar salin folder)
+
+Semuanya opsional; inti tetap jalan tanpa ini.
+
+| Fitur | Yang perlu disiapkan |
+|---|---|
+| **WhatsApp Gateway** | `cd wa-gateway && npm install`, isi `wa-gateway/.env` (`API_KEY` acak ≥ 32 karakter), jalankan sebagai layanan Node. |
+| **Alert NOC** (router mati, CPU/memori tinggi) | Entri cron: `* * * * * php /path/mikhmon/tools/noc-check.php >/dev/null 2>&1` |
+| **Isolir otomatis PPP** | Entri cron: `0 1 * * * php /path/mikhmon/tools/ppp-isolir.php >/dev/null 2>&1` |
+| **Redirect halaman bayar isolir** | Pasang aturan di RouterOS dari menu **PPP > Isolir** (atau salin skrip yang ditampilkan). |
+
 > **⚠️ Upgrade dari versi ≤ v3.23 via `git pull`:** `include/config.php` tidak lagi dilacak Git.
 > `git pull` biasa akan **menolak** (jika router sudah pernah ditambahkan) atau **menghapus** file itu.
 > Jalankan urutan ini sekali saja, dari folder Mikhmon:
@@ -37,18 +45,11 @@
 > git rm --cached include/config.php
 > git pull
 > ```
-> `config.php` tetap di tempat dan password admin lama tetap berlaku (otomatis dikonversi ke hash
-> saat login pertama). Hapus `include/config.php.bak` setelah login berhasil.
->
-> **4. Web server** — pastikan `wa-gateway/`, `logs/`, `tools/`, `test/`, dan file berawalan titik
-> tidak bisa diakses dari browser. Apache: `.htaccess` sudah disertakan; berfungsi dengan `AllowOverride All` atau `FileInfo`
-> (default XAMPP/Laragon/cPanel). Dengan `AllowOverride None` (default Debian/Ubuntu) file ini diabaikan,
-> jadi blokir path tersebut di konfigurasi Apache utama.
-> Nginx: lihat blok `deny` di `nginx.conf`. Paling aman: jalankan `wa-gateway` di luar document root.
->
-> **5. `include/notif_config.php`** — Dibuat otomatis saat Anda pertama kali menyimpan
-> pengaturan notifikasi dari halaman **Settings > Notifications**.
-> Tidak perlu dibuat manual — halaman ini sudah handle fresh install.
+> `config.php` tetap di tempat dan password admin lama tetap berlaku. Hapus `include/config.php.bak` setelah berhasil.
+
+> **Membandingkan dengan upstream.** Fork ini berbasis `laksa19/mikhmonv3`. Dari 100 file
+> PHP upstream, hanya sebagian kecil yang diubah (keamanan + kompatibilitas PHP 8); sisanya
+> sama. Untuk melihat perbedaannya: `git diff <commit-upstream>..HEAD`.
 
 #### Modul PPP / PPPoE + isolir otomatis
 Menu **PPP / PPPoE**: User PPP (tambah, edit, enable/disable, hapus), Profil PPP (paket kecepatan), PPP Aktif, dan **Isolir**.
