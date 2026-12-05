@@ -38,15 +38,18 @@ Ikuti panduan coding di bawah. Commit secara berkala dengan pesan yang deskripti
 
 ### 4. Test
 
-Jalankan script test sebelum membuat PR:
+Jalankan test sebelum membuat PR:
 
 ```bash
-# Test kompatibilitas API
-php test/api_compat_test.php
+# Suite utama: helper keamanan + klien REST/binary (mock RouterOS) + PPP + cron
+php test/run.php
 
-# Test keamanan
-php test/security_test.php
+# Opsional: uji kompatibilitas API ke router nyata (CLI)
+php test/api_compat_test.php --ip=<ip> --user=<user> --pass=<pass> [--mode=rest]
 ```
+
+CI (GitHub Actions) menjalankan `php -l` + `php test/run.php` di PHP 7.4, 8.1, dan 8.3
+pada setiap push/PR, jadi pastikan `php test/run.php` hijau secara lokal lebih dulu.
 
 ### 5. Buat Pull Request
 

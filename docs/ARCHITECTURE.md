@@ -1,4 +1,8 @@
-# Arsitektur Teknis — MIKHMON v3.21+
+# Arsitektur Teknis — MIKHMON v3 (per v3.24)
+
+> Catatan: dokumen ini mencakup arsitektur sejak v3.21 dan diperbarui untuk v3.24
+> (modul PPP/PPPoE, isolir, cron NOC, setup web, tes & CI). Beberapa diagram
+> bersifat ilustratif.
 
 **Versi Dokumen:** 1.0.0  
 **Tanggal:** 2026-07-12  
@@ -13,7 +17,7 @@ MIKHMON menggunakan arsitektur monolitik PHP tradisional yang sengaja dipertahan
 ```
 ┌─────────────────────────────────────────────────────────┐
 │                   Browser (Client)                      │
-│         jQuery + Highcharts + Font Awesome (CDN)        │
+│    jQuery + Highcharts (lokal) + Font Awesome (lokal)   │
 └─────────────────┬───────────────────────────────────────┘
                   │ HTTP (LAN)
 ┌─────────────────▼───────────────────────────────────────┐
@@ -28,10 +32,12 @@ MIKHMON menggunakan arsitektur monolitik PHP tradisional yang sengaja dipertahan
 │       │             │                                   │
 │  ┌────▼─────────────▼──────────────────────────────────┐ │
 │  │              Core Libraries                         │ │
-│  │  lib/security.php       (NEW v3.21)                 │ │
-│  │  lib/api_factory.php    (NEW v3.21)                 │ │
-│  │  lib/routeros_api.class.php      (EXISTING)         │ │
-│  │  lib/routeros_rest_api.class.php (NEW v3.21)        │ │
+│  │  lib/security.php       (v3.21; setup/CSRF/XSS v3.24)│ │
+│  │  lib/routeros_api.class.php  (wrapper binary/REST)  │ │
+│  │  lib/routeros_rest_api.class.php (mode REST)        │ │
+│  │  lib/ppp.php            (PPP/PPPoE + isolir, v3.24) │ │
+│  │  lib/noc.php            (cek router NOC, v3.24)     │ │
+│  │  lib/notification.php / wa_notif / telegram_notif  │ │
 │  │  lib/formatbytesbites.php        (EXISTING)         │ │
 │  └──────────────────┬──────────────────────────────────┘ │
 │                     │                                   │
@@ -86,21 +92,24 @@ mikhmonv3/
 │   └── ...
 │
 ├── lib/                             # Core libraries
-│   ├── routeros_api.class.php       # EXISTING — Binary API (tidak diubah)
-│   ├── routeros_rest_api.class.php  # [NEW] REST API client
-│   ├── api_factory.php              # [NEW] Factory untuk pilih API mode
-│   ├── security.php                 # [NEW] Security functions terpusat
+│   ├── routeros_api.class.php       # Wrapper + Binary API (pilih mode binary/REST)
+│   ├── routeros_rest_api.class.php  # [v3.21] REST API client
+│   ├── ppp.php                      # [v3.24] PPP/PPPoE + isolir
+│   ├── noc.php                      # [v3.24] Cek router untuk NOC & cron
+│   ├── notification.php / wa_notif.php / telegram_notif.php  # notifikasi
+│   ├── security.php                 # Security functions terpusat
 │   └── formatbytesbites.php         # EXISTING
 │
 ├── include/                         # Shared includes
 │   ├── about.php
 │   ├── config.php                   # [MODIFIED] Tambah field api_mode, rest_port, rest_ssl
-│   ├── headhtml.php                 # [MODIFIED] Security headers, updated CDN links
+│   ├── headhtml.php                 # [MODIFIED] Security headers + CSP (Highcharts lokal)
 │   ├── lang.php
 │   ├── login.php
 │   ├── menu.php                     # [MODIFIED] Tambah menu NOC (Sprint 2)
 │   ├── readcfg.php                  # [MODIFIED] Soft-migration enkripsi, baca field baru
-│   ├── security_check.php           # [NEW] Include di semua halaman, cek session+CSRF
+│   ├── setup.php                    # [v3.24] Setup admin pertama kali (web)
+│   ├── config.php.example           # [v3.24] Template config (config.php dibuat otomatis)
 │   ├── theme.php
 │   ├── userlog.php
 │   └── version.php
@@ -144,11 +153,22 @@ mikhmonv3/
 │   ├── .gitignore                   # Jangan commit log files
 │   └── audit.log                    # Auto-created saat ada aksi pertama
 │
-├── test/                            # [NEW] Test scripts
-│   ├── api_compat_test.php          # Test binary vs REST API
-│   └── security_test.php            # Test CSRF, enkripsi, rate limit
+├── test/                            # Test
+│   ├── run.php                      # [v3.24] Suite utama (keamanan, REST/binary, PPP, cron)
+│   ├── mock_routeros_rest.php       # [v3.24] Mock RouterOS REST
+│   ├── mock_routeros_binary.php     # [v3.24] Mock RouterOS API binary
+│   └── api_compat_test.php          # Uji kompatibilitas ke router nyata (CLI)
 │
-└── docs/                            # [NEW] Dokumentasi
+├── tools/                           # [v3.24] CLI/cron
+│   ├── set-admin-password.php       # Set password admin (cadangan non-web)
+│   ├── noc-check.php                # Cron alert NOC
+│   └── ppp-isolir.php               # Cron isolir otomatis
+│
+├── ppp/                             # [v3.24] Halaman PPP/PPPoE (secrets, profil, aktif, isolir)
+├── isolir/                          # [v3.24] Halaman "silakan bayar" publik
+├── .github/workflows/ci.yml         # [v3.24] CI (lint + test PHP 7.4/8.1/8.3)
+│
+└── docs/                            # Dokumentasi
     ├── PRD.md
     ├── ROADMAP.md
     ├── ARCHITECTURE.md              # Dokumen ini
@@ -268,10 +288,15 @@ $data['myrouter'] = array(
 
 **Backward compatibility:** Jika key `12`, `13`, `14` tidak ada → default ke `binary`, `8728`, `0`.
 
-### 4.2 API Factory Pattern
+### 4.2 Pemilihan mode API (binary vs REST)
+
+> Catatan: tidak ada berkas `api_factory.php` terpisah. Pemilihan mode ada di
+> dalam kelas pembungkus `RouterosAPI` (`lib/routeros_api.class.php`), yang
+> membaca `$api_mode`/`$rest_port`/`$rest_ssl` lalu memakai `RouterosRestAPI`
+> (REST) atau API binary. Cuplikan di bawah hanya ilustrasi konsep.
 
 ```php
-// lib/api_factory.php
+// ilustrasi konsep (bukan berkas nyata)
 
 function createApiClient(
     string $mode,

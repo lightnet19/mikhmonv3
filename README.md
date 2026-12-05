@@ -51,6 +51,15 @@ Semuanya opsional; inti tetap jalan tanpa ini.
 > PHP upstream, hanya sebagian kecil yang diubah (keamanan + kompatibilitas PHP 8); sisanya
 > sama. Untuk melihat perbedaannya: `git diff <commit-upstream>..HEAD`.
 
+#### Keamanan
+Dibanding upstream, fork ini menambah pengerasan berikut (detail di CHANGELOG v3.24):
+- Password admin disimpan sebagai hash (`password_hash`), tanpa password bawaan; setup via halaman web saat instalasi baru.
+- Proteksi CSRF (asal-sama) pada semua aksi; cookie sesi `HttpOnly`+`SameSite`.
+- Escaping keluaran untuk data dari tamu hotspot maupun dari router (anti-XSS).
+- Password router dienkripsi (`sodium`/`openssl`); `include/config.php` tidak dilacak Git.
+- Rate limit login, audit log (`logs/audit.log`), security headers + CSP, dan blokir akses web ke folder sensitif.
+- WA Gateway wajib `API_KEY` kuat dan default hanya `127.0.0.1`.
+
 #### Modul PPP / PPPoE + isolir otomatis
 Menu **PPP / PPPoE**: User PPP (tambah, edit, enable/disable, hapus), Profil PPP (paket kecepatan), PPP Aktif, dan **Isolir**.
 
@@ -106,6 +115,15 @@ GitHub Actions (`.github/workflows/ci.yml`) menjalankan lint + tes ini di PHP 7.
 [update.zip](https://raw.githubusercontent.com/laksa19/laksa19.github.io/master/download/update.zip){:target="_blank"}
 
 ### Changelog
+
+#### Update 12-05 2026 V3.24 (Hardening, PPP/PPPoE, Setup Web)
+- Pengerasan keamanan menyeluruh: password admin hash + setup web, CSRF, anti-XSS, blokir path sensitif (lihat bagian Keamanan & CHANGELOG).
+- Modul **PPP / PPPoE** + **isolir otomatis** + **halaman "silakan bayar"** + pengalihan router.
+- **Alert NOC via cron**; mode **REST API** diperbaiki; **API binary** tidak lagi memotong nilai ber-`=`.
+- Grafik Highcharts lokal (tanpa internet); halaman gagal-cepat saat router mati.
+- **129 tes otomatis** + CI GitHub Actions (PHP 7.4/8.1/8.3); mock RouterOS REST & binary.
+- Instalasi tetap cukup **salin folder** → buka browser → setup.
+
 
 #### Update 07-13 2026 V3.23 (Anti-Ban & Hotspot Fix)
 1. **WhatsApp Anti-Ban Protection Suite**:
