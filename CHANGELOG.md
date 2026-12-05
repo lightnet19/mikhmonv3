@@ -29,13 +29,14 @@ dengan menyalin folder; lihat README.
 - Grafik (Highcharts) dimuat lokal dari `js/highcharts/`, tidak lagi dari CDN — berfungsi tanpa internet.
 - Koneksi API gagal-cepat saat router mati (2 percobaan, cache offline 15 dtk per sesi) — halaman tidak lagi menggantung belasan–puluhan detik.
 - README ditulis ulang: pemasangan inti (salin folder) vs fitur tambahan.
+- Berkas versi di-rename `verson.txt` → `version.txt` (perbaikan ejaan warisan upstream); semua rujukan kode (`include/version.php`, cek-update di `settings/sessions.php`) ikut diperbarui.
 
 ### Fixed
 - **Mode REST API** kini berfungsi penuh: edit/hapus/filter berdasarkan `.id`, tambah (`PUT`), pesan error, IP `host:port`, laporan, reboot/shutdown.
 - **API binary** tidak lagi memotong nilai yang mengandung `=` (komentar, password, skrip) — sebelumnya tag jatuh tempo PPP bisa hilang saat user diedit.
 - Halaman status voucher publik & info harga bisa login ke router lagi (dua fungsi `decrypt()` yang bertabrakan).
 - PHP 8: halaman tidak error 500 saat router tidak terjangkau; ganti tema/bahasa tidak merusak halaman; interface non-angka aman.
-- Opsi Live Report tersimpan (pemisah `@|@` vs `@!@`); AJAX notifikasi mengembalikan JSON murni; QR WhatsApp dirender lokal; pengecekan versi membaca `verson.txt` fork ini.
+- Opsi Live Report tersimpan (pemisah `@|@` vs `@!@`); AJAX notifikasi mengembalikan JSON murni; QR WhatsApp dirender lokal; pengecekan versi membaca `version.txt` fork ini.
 
 ### Tests / CI
 - `test/run.php`: 129 pemeriksaan (helper keamanan, klien REST & binary terhadap mock RouterOS, PPP, cron NOC & isolir), lulus di PHP 7.4, 8.1, 8.3.

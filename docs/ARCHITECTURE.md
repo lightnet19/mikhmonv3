@@ -74,7 +74,7 @@ mikhmonv3/
 ├── index.php                        # Entry point: main app, routing dispatcher
 ├── docker-compose.yml               # Docker test environment
 ├── nginx.conf                       # Nginx config contoh
-├── verson.txt                       # Version info (JSON)
+├── version.txt                      # Version info (JSON)
 ├── CHANGELOG.md                     # [NEW] Changelog terstruktur
 │
 ├── css/                             # Stylesheets
