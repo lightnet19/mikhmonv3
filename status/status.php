@@ -29,6 +29,7 @@ if (!is_string($session) || !isset($data[$session])) {
 }
 // connection settings incl. API mode (binary/REST), port and SSL
 include(__DIR__ . '/../include/readcfg.php');
+require_once(__DIR__ . '/../lib/mikdate.php');
 $iphost=explode('!',$data[$session][1])[1]; 
 $userhost=explode('@|@',$data[$session][2])[1];
 $passwdhost=explode('#|#',$data[$session][3])[1]; 
@@ -46,7 +47,7 @@ $API->connect( $iphost, $userhost, decrypt($passwdhost));
 if($uname != ""){
 	$getname = $API->comm("/ip/hotspot/user/print", array("?name" => "$uname"));
   	$exp = $getname[0]['comment'];
-	if(substr($exp,3,1) == "/" && substr($exp,6,1) == "/"){
+	if(mik_is_exp_format($exp)){
 		$exp = $exp;
 	}else{
 	$getname = $API->comm("/system/scheduler/print", array("?name" => "$uname"));
