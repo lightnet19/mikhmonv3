@@ -218,28 +218,28 @@ if (!isset($_SESSION["mikhmon"])) {
   </div>
 <table class="table">
   <tr>
-    <td><?= $_name ?> <i class="fa fa-ci fa-circle <?= $moncolor ?>"></i></td><td><input class="form-control" type="text" onchange="remSpace();" autocomplete="off" name="name" value="<?= $pname; ?>" required="1" autofocus></td>
+    <td><?= $_name ?> <i class="fa fa-ci fa-circle <?= $moncolor ?>"></i></td><td><input class="form-control" type="text" onchange="remSpace();" autocomplete="off" name="name" value="<?= h($pname); ?>" required="1" autofocus></td>
   </tr>
   <tr>
     <td class="align-middle">Address Pool</td>
     <td>
     <select class="form-control " name="ppool">
-      <option><?= $ppool; ?></option>
+      <option><?= h($ppool); ?></option>
       <option>none</option>
         <?php $TotalReg = count($getpool);
         for ($i = 0; $i < $TotalReg; $i++) {
 
-          echo "<option>" . $getpool[$i]['name'] . "</option>";
+          echo "<option>" . h($getpool[$i]['name']) . "</option>";
         }
         ?>
     </select>
     </td>
   </tr>
   <tr>
-    <td>Shared Users</td><td><input class="form-control" type="text" size="4" autocomplete="off" name="sharedusers" value="<?= $psharedu; ?>" required="1"></td>
+    <td>Shared Users</td><td><input class="form-control" type="text" size="4" autocomplete="off" name="sharedusers" value="<?= h($psharedu); ?>" required="1"></td>
   </tr>
   <tr>
-    <td>Rate limit [up/down]</td><td><input class="form-control" type="text" name="ratelimit" autocomplete="off" value="<?= $pratelimit; ?>" placeholder="Example : 512k/1M" ></td>
+    <td>Rate limit [up/down]</td><td><input class="form-control" type="text" name="ratelimit" autocomplete="off" value="<?= h($pratelimit); ?>" placeholder="Example : 512k/1M" ></td>
   </tr>
   <tr>
     <td><?= $_expired_mode ?></td><td>
@@ -254,13 +254,13 @@ if (!isset($_SESSION["mikhmon"])) {
     </td>
   </tr>
   <tr id="validity" <?php if ($getexpmodet == "None") {echo 'style="display:none;"';}?>>
-    <td><?= $_validity ?></td><td><input class="form-control" type="text" id="validi" size="4" autocomplete="off" name="validity" value="<?= $getvalid; ?>" required="1"></td>
+    <td><?= $_validity ?></td><td><input class="form-control" type="text" id="validi" size="4" autocomplete="off" name="validity" value="<?= h($getvalid); ?>" required="1"></td>
   </tr>
   <tr>
-    <td><?= $_price." ". $currency; ?></td><td><input class="form-control" type="text" min="0" name="price" value="<?= $getprice; ?>" ></td>
+    <td><?= $_price." ". $currency; ?></td><td><input class="form-control" type="text" min="0" name="price" value="<?= h($getprice); ?>" ></td>
   </tr>
   <tr>
-    <td class="align-middle"><?= $_selling_price.' '.$currency; ?></td><td><input class="form-control" type="text" size="10" min="0" name="sprice" value="<?= $getsprice; ?>" ></td>
+    <td class="align-middle"><?= $_selling_price.' '.$currency; ?></td><td><input class="form-control" type="text" size="10" min="0" name="sprice" value="<?= h($getsprice); ?>" ></td>
   </tr>
   <tr>
     <td><?= $_lock_user ?></td><td>
@@ -275,12 +275,12 @@ if (!isset($_SESSION["mikhmon"])) {
     <td class="align-middle">Parent Queue</td>
     <td>
     <select class="form-control " name="parent">
-      <option><?= $sparent; ?></option>
+      <option><?= h($sparent); ?></option>
       <option>none</option>
         <?php $TotalReg = count($getallqueue);
         for ($i = 0; $i < $TotalReg; $i++) {
 
-          echo "<option>" . $getallqueue[$i]['name'] . "</option>";
+          echo "<option>" . h($getallqueue[$i]['name']) . "</option>";
         }
         ?>
     </select>

@@ -154,7 +154,7 @@ if (!isset($_SESSION["mikhmon"])) {
         <?php $TotalReg = count($getpool);
         for ($i = 0; $i < $TotalReg; $i++) {
 
-          echo "<option>" . $getpool[$i]['name'] . "</option>";
+          echo "<option>" . h($getpool[$i]['name']) . "</option>";
         }
         ?>
     </select>
@@ -206,7 +206,7 @@ if (!isset($_SESSION["mikhmon"])) {
         <?php $TotalReg = count($getallqueue);
         for ($i = 0; $i < $TotalReg; $i++) {
 
-          echo "<option>" . $getallqueue[$i]['name'] . "</option>";
+          echo "<option>" . h($getallqueue[$i]['name']) . "</option>";
         }
         ?>
     </select>

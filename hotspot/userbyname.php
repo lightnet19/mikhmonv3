@@ -304,7 +304,7 @@ include('./voucher/printbt.php');
     }
     ?>
     <button type="submit" name="save" class="btn bg-primary" > <i class="fa fa-save"></i> <?= $_save ?></button>
-    <div class="btn bg-danger"  onclick="if(confirm('Are you sure to delete username (<?= $uname; ?>)?')){loadpage('./?remove-hotspot-user=<?= $uid; ?>&session=<?= $session; ?>')}else{}" title='Remove <?= $uname; ?>'><i class='fa fa-minus-square'></i> <?= $_remove ?></div>
+    <div class="btn bg-danger"  onclick="if(confirm('Are you sure to delete username (<?= js_str($uname); ?>)?')){loadpage('./?remove-hotspot-user=<?= rawurlencode($uid); ?>&session=<?= rawurlencode($session); ?>')}else{}" title='Remove <?= h($uname); ?>'><i class='fa fa-minus-square'></i> <?= $_remove ?></div>
     <a class="btn bg-secondary"  title="Print" href="javascript:window.open('./voucher/print.php?user=<?= $usermode . "-" . $uname; ?>&qr=no&session=<?= $session; ?>','_blank','width=310,height=450').print();"> <i class="fa fa-print"></i> <?= $_print ?></a>
     <a class="btn bg-info"  title="Print QR" href="javascript:window.open('./voucher/print.php?user=<?= $usermode . "-" . $uname; ?>&qr=yes&session=<?= $session; ?>','_blank','width=310,height=450').print();"> <i class="fa fa-qrcode"></i> <?= $_print_qr ?></a>
     <?php if ($utimelimit == "1s") {
@@ -341,20 +341,20 @@ include('./voucher/printbt.php');
 				<option>all</option>
 				<?php $TotalReg = count($srvlist);
     for ($i = 0; $i < $TotalReg; $i++) {
-      echo "<option>" . $srvlist[$i]['name'] . "</option>";
+      echo "<option>" . h($srvlist[$i]['name']) . "</option>";
     }
     ?>
 			</select>
 		</td>
 	</tr>
   <tr>
-    <td class="align-middle"><?= $_name ?></td><td><input id="name" class="form-control" type="text" autocomplete="off" name="name" value="<?= $uname; ?>"></td>
+    <td class="align-middle"><?= $_name ?></td><td><input id="name" class="form-control" type="text" autocomplete="off" name="name" value="<?= h($uname); ?>"></td>
   </tr>
   <tr>
     <td class="align-middle"><?= $_password ?></td><td>
 	<div class="input-group">
     <div class="input-group-11 col-box-10">
-      <input class="group-item group-item-l" id="passUser" type="password" name="pass" autocomplete="new-password" value="<?= $upass; ?>">
+      <input class="group-item group-item-l" id="passUser" type="password" name="pass" autocomplete="new-password" value="<?= h($upass); ?>">
     </div>
           <div class="input-group-1 col-box-2">
 <div class="group-item group-item-r pd-2p5 text-center">
@@ -367,17 +367,17 @@ include('./voucher/printbt.php');
   <tr>
     <td class="align-middle"><?= $_profile ?></td><td>
 			<select class="form-control" name="profile" required="1">
-				<option><?= $uprofile; ?></option>
+				<option><?= h($uprofile); ?></option>
 				<?php $TotalReg = count($getprofile);
     for ($i = 0; $i < $TotalReg; $i++) {
-      echo "<option>" . $getprofile[$i]['name'] . "</option>";
+      echo "<option>" . h($getprofile[$i]['name']) . "</option>";
     }
     ?>
 			</select>
 		</td>
 	</tr>
   <tr>
-    <td class="align-middle">Mac Address</td><td><input class="form-control" type="text" value="<?= $umac; ?>"></td>
+    <td class="align-middle">Mac Address</td><td><input class="form-control" type="text" value="<?= h($umac); ?>"></td>
   </tr>
   <tr>
     <td class="align-middle">Uptime</td><td><input class="form-control" type="text" value="<?php if ($uuptime == 0) {
@@ -414,11 +414,11 @@ include('./voucher/printbt.php');
     </td>
   </tr>
   <tr>
-    <td class="align-middle"><?= $_tcomment ?></td><td><input class="form-control" type="text" id="comment" autocomplete="off" name="comment" title="No special characters" value="<?= $ucomment; ?>" <?= $commt ?>><input type="hidden" name="h_comment" value="<?= $ucomment ?>"></td>
+    <td class="align-middle"><?= $_tcomment ?></td><td><input class="form-control" type="text" id="comment" autocomplete="off" name="comment" title="No special characters" value="<?= h($ucomment); ?>" <?= $commt ?>><input type="hidden" name="h_comment" value="<?= h($ucomment) ?>"></td>
   </tr>
   <tr>
   <tr <?=$display?>>
-    <td class="align-middle"><?= $_tcomment2 ?></td><td><input class="form-control" type="<?= $comment2t ;?>" id="comment2" autocomplete="off" name="comment2" title="No special characters" value="<?= $ucomment2; ?>"></td>
+    <td class="align-middle"><?= $_tcomment2 ?></td><td><input class="form-control" type="<?= $comment2t ;?>" id="comment2" autocomplete="off" name="comment2" title="No special characters" value="<?= h($ucomment2); ?>"></td>
   </tr>
   <tr>
     <td class="align-middle"><?= $_price ?></td><td><input class="form-control" id="price" type="text" value="<?php if ($getprice == 0) {
@@ -442,7 +442,7 @@ include('./voucher/printbt.php');
   </tr>
   <?php if ($getvalid != "") { ?>
   <tr>
-    <td class="align-middle"><?= $_validity ?></td><td><input class="form-control" type="text" id="validity" value="<?= $getvalid; ?>" disabled></td>
+    <td class="align-middle"><?= $_validity ?></td><td><input class="form-control" type="text" id="validity" value="<?= h($getvalid); ?>" disabled></td>
   </tr>
   <?php
 } else {
