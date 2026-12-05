@@ -4,6 +4,14 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 
 Format berdasarkan [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased] — Setup tanpa shell & dokumentasi copy-paste
+
+### Added
+- **Halaman setup pertama kali (web)**: instalasi baru membuat akun admin dari browser (`include/setup.php`), tanpa perlu command line. Hanya aktif selama password admin belum diset; sesudahnya mengarah ke login.
+
+### Changed
+- README ditulis ulang: bagian **Pemasangan (inti, cukup salin folder)** dan **Fitur tambahan (butuh setup)** dipisah; dijelaskan file yang dibuat otomatis dan cara membandingkan dengan upstream.
+
 ## [Unreleased] — Persiapan produksi: regresi hotspot, API binary, CI
 
 ### Fixed
